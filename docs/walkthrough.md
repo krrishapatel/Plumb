@@ -143,8 +143,8 @@ There are three matmul kernels, picked by how many tokens are in the batch:
 
 **How did you check the GPU code?** The same way as the CPU: the float64 harness at all 219 checkpoints, plus Rust tests that compare GPU logits to CPU logits for every weight format and every kernel path, plus greedy generation matching Hugging Face token for token.
 
-**How does plumb compare to MLX?** See the benchmark table in the README. MLX is faster, mostly in decode, where its kernels get more of the memory bandwidth. Prefill is close. On accuracy, at the same settings (int4, groups of 32, bf16 output layer) plumb's int4 is a bit worse (22.5 vs 22.2 perplexity) because MLX stores an offset per group as well as a scale.
+**How does plumb compare to MLX?** See the benchmark table in the README. MLX is about 1.5 times faster on the GPU, in both prefill and decode. In decode the gap is how much of the memory bandwidth the kernels get, and MLX launches fewer kernels per token. In prefill, its matmul kernels are more tuned than my 32 x 32 tile. On accuracy, at the same settings (int4, groups of 32, bf16 output layer) plumb's int4 is a bit worse (22.5 vs 22.2 perplexity) because MLX stores an offset per group as well as a scale.
 
 **Why not quantize the KV cache or activations?** For a 0.5B model with short contexts, the weights are most of the memory reads. Quantizing the cache matters for long contexts and big batches, which this project does not target.
 
-**What would you do next?** Fuse more kernels (RMSNorm into the next matmul, the residual add into the previous one) to cut the number of kernel launches per token, store an offset per int4 group like MLX, and try speculative decoding.
+**What would you do next?** Drop the CPU copy of the weights once they are on the GPU, fuse more kernels (RMSNorm into the next matmul, the residual add into the previous one) to cut the number of kernel launches per token, store an offset per int4 group like MLX, and try speculative decoding.

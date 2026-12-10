@@ -7,7 +7,7 @@ It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruc
 The name comes from a plumb line, the weighted string builders use to check that a wall is truly vertical. The main idea of this project is checking: every one of the 219 intermediate tensors in a forward pass is compared against PyTorch, with a tolerance that is measured instead of guessed.
 
 ```
-$ plumb generate --model <dir> --device metal --prompt "What is the capital of Australia?"
+$ plumb generate --model <dir> --device metal --temperature 0 --prompt "What is the capital of Australia?"
 The capital of Australia is Canberra.
 ```
 
@@ -188,11 +188,38 @@ So at matched settings plumb's int4 is within 0.3 perplexity of MLX's, and bette
 
 ### Speed and memory
 
-BENCH_TABLE
+Machine: Apple M4, macOS 26.6.2. Workload: 512-token prompt, 128 generated tokens, greedy. Median of 3 runs.
+
+| engine | device | weights | prefill (tok/s) | decode (tok/s) | peak memory (MB) |
+|---|---|---|---|---|---|
+| plumb | CPU | bf16 | 40 | 16.2 | 1423 |
+| plumb | CPU | int8 | 63 | 24.8 | 1649 |
+| plumb | CPU | int4 | 63 | 12.3 | 1536 |
+| PyTorch | CPU | f32 | 343 | 19.5 | 3163 |
+| PyTorch | CPU | bf16 | 47 | 22.8 | 1488 |
+| plumb | Metal | bf16 | 749 | 32.9 | 2059 |
+| plumb | Metal | int8 | 655 | 42.4 | 1649 |
+| plumb | Metal | int4 | 622 | 49.9 | 1538 |
+| MLX | Metal | bf16 | 1174 | 51.1 | 1345 |
+| MLX | Metal | int8 (bf16 embedding) | 1243 | 66.0 | 1298 |
+| MLX | Metal | int4 (bf16 embedding) | 1256 | 81.7 | 1319 |
+| MLX | Metal | int4 (MLX default, group 64) | 1319 | 114.7 | 1374 |
+
+Prefill is processing the prompt. Decode is generating one token at a time with the KV cache. The machine had other work running (iCloud sync, Spotlight), so single runs moved by up to about 15%.
+
+What the table shows:
+
+- **On the GPU, plumb reaches about 60 to 65% of MLX's speed.** Decode is 33 vs 51 tok/s in bf16 and 50 vs 82 in int4 at the same settings. Decode reads every weight once per token, so the gap is mostly how much of the memory bandwidth each kernel gets. MLX also launches fewer, larger kernels per token. Prefill is 750 vs 1,170 tok/s.
+- **Smaller weights speed up decode, as expected.** On Metal, int8 is 1.3 times and int4 1.5 times faster than bf16 at decode. Prefill gets slower, because there every weight is reused across 512 tokens, so unpacking it costs more than reading it.
+- **On the CPU, plumb decodes about as fast as PyTorch,** and plumb's int8 is the fastest CPU option (24.8 tok/s). PyTorch f32 prefill is much faster (343 vs 40 tok/s) because it calls Apple's Accelerate library, which uses the M4's matrix coprocessor. plumb's CPU matmul is a plain threaded dot-product loop. CPU int4 decode is slow: the nibble unpacking does not vectorize well yet.
+- **Memory is measured differently per engine.** plumb and PyTorch report the peak memory of the whole process. MLX reports its own peak GPU allocation. plumb's Metal runs also count the weights twice, once as loaded from the file and once in GPU buffers, because the CPU copy is kept around.
+
+The workload is fixed by `harness/bench.py`. Each engine runs in its own process, one at a time.
 
 ## Limits
 
 - Only Qwen2 models. Llama 3.2 needs a small change (no q/k/v bias, different RoPE scaling).
 - One sequence at a time, no batching of separate requests.
 - The GPU KV cache is sized for the prompt plus `--max-tokens` when generation starts, so a single run cannot grow past that. Long contexts are untested beyond about 600 tokens.
-- The llama.cpp comparison from the original plan is not in the tables. It needs the model converted to GGUF with llama.cpp's conversion script, which I have not run yet.
+- The llama.cpp comparison from the original plan is not in the tables yet. It needs the model converted to GGUF with llama.cpp's conversion script first.
+- The Metal backend keeps a CPU copy of the weights after uploading them, which wastes about 0.5 to 1 GB.
