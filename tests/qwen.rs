@@ -7,29 +7,14 @@
 //! It looks for the model in PLUMB_MODEL, or else in the Hugging Face
 //! cache. If neither has it, the test prints a note and passes.
 
-use std::path::PathBuf;
+mod common;
 
 use plumb::model::Model;
 
-fn find_model() -> Option<PathBuf> {
-    if let Ok(dir) = std::env::var("PLUMB_MODEL") {
-        return Some(PathBuf::from(dir));
-    }
-    let home = std::env::var("HOME").ok()?;
-    let snapshots = PathBuf::from(home).join(".cache/huggingface/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots");
-    std::fs::read_dir(snapshots)
-        .ok()?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .find(|p| p.join("model.safetensors").exists())
-}
-
 #[test]
 fn qwen_predicts_tokyo() {
-    let Some(dir) = find_model() else {
-        eprintln!("skipping: Qwen2.5-0.5B-Instruct not found (set PLUMB_MODEL)");
-        return;
-    };
-    let model = Model::load(&dir).expect("load model");
+    let Some(dir) = common::find_model() else { return };
+    let model = Model::load(&dir, plumb::weights::Format::Bf16).expect("load model");
 
     // "The capital of France is Paris, and the capital of Japan is"
     let tokens = [785, 6722, 315, 9625, 374, 12095, 11, 323, 279, 6722, 315, 6323, 374];

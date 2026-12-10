@@ -5,7 +5,9 @@
 //! Nothing here is clever yet. The goal for milestone 1 is to be correct
 //! and easy to read. Speed comes later (milestones 3 and 5).
 
-use std::thread;
+use rayon::prelude::*;
+
+use crate::weights::Weight;
 
 /// Dot product with 8 separate running sums.
 ///
@@ -39,42 +41,42 @@ pub fn dot(a: &[f32], b: &[f32]) -> f32 {
 /// x is [n, k] (n tokens, k input features).
 /// W is [m, k], stored the way PyTorch's nn.Linear stores it: one row per
 ///   output feature. That layout means each output is a dot product of two
-///   contiguous rows, which is friendly to the cache.
+///   contiguous rows, which is friendly to the cache. W can be in any
+///   storage format (see weights.rs); each row is widened to f32 once into
+///   a small buffer, then dotted with all n input rows.
 /// b is [m] or absent.
 /// Returns y as [n, m].
 ///
-/// The work is split across CPU cores by output feature. Each thread fills
-/// a block of rows of y transposed ([m, n]), which keeps every thread's
-/// writes in its own contiguous slice. Then we transpose back.
-pub fn linear(x: &[f32], n: usize, k: usize, w: &[f32], m: usize, b: Option<&[f32]>) -> Vec<f32> {
+/// The work is split across CPU cores by output feature, in blocks of 16
+/// rows, using rayon's thread pool (threads are started once, not per
+/// call). Each block fills its own contiguous slice of y transposed
+/// ([m, n]), so no two threads write the same memory. Then we transpose back.
+pub fn linear(x: &[f32], n: usize, w: &Weight, b: Option<&[f32]>) -> Vec<f32> {
+    let (m, k) = (w.rows, w.cols);
     assert_eq!(x.len(), n * k, "x has wrong size");
-    assert_eq!(w.len(), m * k, "W has wrong size");
     if let Some(b) = b {
         assert_eq!(b.len(), m, "bias has wrong size");
     }
 
+    const ROWS_PER_TASK: usize = 16;
     let mut yt = vec![0.0f32; m * n];
-    let threads = thread::available_parallelism().map(|t| t.get()).unwrap_or(1);
-    // Small layers are not worth the cost of starting threads.
-    let threads = if m * n * k < 1 << 18 { 1 } else { threads };
-    let rows_per_thread = m.div_ceil(threads);
-
-    thread::scope(|s| {
-        for (chunk_idx, chunk) in yt.chunks_mut(rows_per_thread * n).enumerate() {
-            let first = chunk_idx * rows_per_thread;
-            s.spawn(move || {
-                for (local, out_row) in chunk.chunks_mut(n).enumerate() {
-                    let j = first + local;
-                    let w_row = &w[j * k..(j + 1) * k];
-                    let bias = b.map_or(0.0, |b| b[j]);
-                    for (r, out) in out_row.iter_mut().enumerate() {
-                        *out = dot(&x[r * k..(r + 1) * k], w_row) + bias;
-                    }
+    yt.par_chunks_mut(ROWS_PER_TASK * n)
+        .enumerate()
+        .for_each(|(task, chunk)| {
+            let mut w_row = vec![0.0f32; k];
+            for (local, out_row) in chunk.chunks_mut(n).enumerate() {
+                let j = task * ROWS_PER_TASK + local;
+                w.row_f32(j, &mut w_row);
+                let bias = b.map_or(0.0, |b| b[j]);
+                for (r, out) in out_row.iter_mut().enumerate() {
+                    *out = dot(&x[r * k..(r + 1) * k], &w_row) + bias;
                 }
-            });
-        }
-    });
+            }
+        });
 
+    if n == 1 {
+        return yt;
+    }
     let mut y = vec![0.0f32; n * m];
     for j in 0..m {
         for r in 0..n {
@@ -178,54 +180,75 @@ pub fn softmax(x: &mut [f32]) {
 
 /// Causal self-attention with grouped-query attention (GQA).
 ///
-/// q is [n, q_heads * d], k and v are [n, kv_heads * d].
+/// q is [n, q_heads * d]: queries for n new tokens at positions
+///   start, start+1, ..., start+n-1.
+/// k and v are [start + n, kv_heads * d]: keys and values for every
+///   position so far (the KV cache plus the new tokens).
 /// Returns [n, q_heads * d].
 ///
-/// For each query head and each token t:
-///   1. score every earlier token s <= t: (q_t . k_s) / sqrt(d)
+/// For each query head and each new token at position p:
+///   1. score every position s <= p: (q . k_s) / sqrt(d)
 ///   2. softmax the scores into weights that sum to 1
 ///   3. output = weighted sum of the v_s vectors
 ///
-/// "Causal" means token t never looks at tokens after it.
+/// "Causal" means a token never looks at positions after it.
 /// GQA means several query heads share one key/value head. Qwen2.5-0.5B
 /// has 14 query heads and 2 kv heads, so heads 0..6 read kv head 0 and
-/// heads 7..13 read kv head 1. This shrinks the KV cache by 7x later on.
+/// heads 7..13 read kv head 1. This makes the KV cache 7x smaller.
+///
+/// Heads are independent, so they run in parallel.
+#[allow(clippy::too_many_arguments)]
 pub fn causal_attention(
     q: &[f32],
     k: &[f32],
     v: &[f32],
     n: usize,
+    start: usize,
     q_heads: usize,
     kv_heads: usize,
     d: usize,
 ) -> Vec<f32> {
+    let total = start + n;
     assert_eq!(q.len(), n * q_heads * d);
-    assert_eq!(k.len(), n * kv_heads * d);
-    assert_eq!(v.len(), n * kv_heads * d);
+    assert_eq!(k.len(), total * kv_heads * d);
+    assert_eq!(v.len(), total * kv_heads * d);
     let group = q_heads / kv_heads;
     let scale = 1.0 / (d as f32).sqrt();
     let q_stride = q_heads * d;
     let kv_stride = kv_heads * d;
 
-    let mut out = vec![0.0f32; n * q_stride];
-    let mut scores = vec![0.0f32; n];
-    for h in 0..q_heads {
-        let kvh = h / group;
-        for t in 0..n {
-            let q_vec = &q[t * q_stride + h * d..t * q_stride + (h + 1) * d];
-            for s in 0..=t {
-                let k_vec = &k[s * kv_stride + kvh * d..s * kv_stride + (kvh + 1) * d];
-                scores[s] = dot(q_vec, k_vec) * scale;
-            }
-            softmax(&mut scores[..=t]);
-            let o = &mut out[t * q_stride + h * d..t * q_stride + (h + 1) * d];
-            for s in 0..=t {
-                let w = scores[s];
-                let v_vec = &v[s * kv_stride + kvh * d..s * kv_stride + (kvh + 1) * d];
-                for i in 0..d {
-                    o[i] += w * v_vec[i];
+    // One [n, d] block per head, computed in parallel, then interleaved.
+    let per_head: Vec<Vec<f32>> = (0..q_heads)
+        .into_par_iter()
+        .map(|h| {
+            let kvh = h / group;
+            let mut out = vec![0.0f32; n * d];
+            let mut scores = vec![0.0f32; total];
+            for t in 0..n {
+                let p = start + t;
+                let q_vec = &q[t * q_stride + h * d..t * q_stride + (h + 1) * d];
+                for s in 0..=p {
+                    let k_vec = &k[s * kv_stride + kvh * d..s * kv_stride + (kvh + 1) * d];
+                    scores[s] = dot(q_vec, k_vec) * scale;
+                }
+                softmax(&mut scores[..=p]);
+                let o = &mut out[t * d..(t + 1) * d];
+                for s in 0..=p {
+                    let w = scores[s];
+                    let v_vec = &v[s * kv_stride + kvh * d..s * kv_stride + (kvh + 1) * d];
+                    for i in 0..d {
+                        o[i] += w * v_vec[i];
+                    }
                 }
             }
+            out
+        })
+        .collect();
+
+    let mut out = vec![0.0f32; n * q_stride];
+    for (h, block) in per_head.iter().enumerate() {
+        for t in 0..n {
+            out[t * q_stride + h * d..t * q_stride + (h + 1) * d].copy_from_slice(&block[t * d..(t + 1) * d]);
         }
     }
     out
@@ -240,6 +263,7 @@ pub fn silu(x: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::weights::Format;
 
     fn close(a: f32, b: f32, tol: f32) -> bool {
         (a - b).abs() <= tol * (1.0 + b.abs())
@@ -262,7 +286,7 @@ mod tests {
         let x: Vec<f32> = (0..n * k).map(|i| ((i * 7 % 13) as f32 - 6.0) / 10.0).collect();
         let w: Vec<f32> = (0..m * k).map(|i| ((i * 5 % 11) as f32 - 5.0) / 10.0).collect();
         let b: Vec<f32> = (0..m).map(|i| i as f32 / 100.0).collect();
-        let y = linear(&x, n, k, &w, m, Some(&b));
+        let y = linear(&x, n, &Weight::new(w.clone(), m, k, Format::F32), Some(&b));
         for r in 0..n {
             for j in 0..m {
                 let mut s = b[j] as f64;
@@ -332,7 +356,7 @@ mod tests {
         let q: Vec<f32> = (0..n * 2 * d).map(|i| i as f32 * 0.1).collect();
         let k: Vec<f32> = (0..n * d).map(|i| (i as f32).sin()).collect();
         let v: Vec<f32> = (0..n * d).map(|i| i as f32).collect();
-        let out = causal_attention(&q, &k, &v, n, 2, 1, d);
+        let out = causal_attention(&q, &k, &v, n, 0, 2, 1, d);
         // Both query heads share the single kv head.
         assert_eq!(&out[0..d], &v[0..d]);
         assert_eq!(&out[d..2 * d], &v[0..d]);
@@ -346,9 +370,23 @@ mod tests {
         let q = vec![0.0; n * d];
         let k: Vec<f32> = (0..n * d).map(|i| i as f32).collect();
         let v: Vec<f32> = (0..n * d).map(|i| i as f32).collect();
-        let out = causal_attention(&q, &k, &v, n, 1, 1, d);
+        let out = causal_attention(&q, &k, &v, n, 0, 1, 1, d);
         // v rows: [0,1], [2,3], [4,5], [6,7]. Average of first 3 = [2,3].
         assert!(close(out[2 * d], 2.0, 1e-6) && close(out[2 * d + 1], 3.0, 1e-6));
+    }
+
+    #[test]
+    fn attention_with_cache_matches_attention_without() {
+        // Processing 5 tokens at once must equal processing 3, then 2 more
+        // with the first 3 already in the cache. This is the KV cache's
+        // whole promise.
+        let (n, qh, kvh, d) = (5, 4, 2, 8);
+        let q: Vec<f32> = (0..n * qh * d).map(|i| (i as f32 * 0.31).sin()).collect();
+        let k: Vec<f32> = (0..n * kvh * d).map(|i| (i as f32 * 0.17).cos()).collect();
+        let v: Vec<f32> = (0..n * kvh * d).map(|i| (i as f32 * 0.07).sin()).collect();
+        let full = causal_attention(&q, &k, &v, n, 0, qh, kvh, d);
+        let tail = causal_attention(&q[3 * qh * d..], &k, &v, 2, 3, qh, kvh, d);
+        assert_eq!(&full[3 * qh * d..], &tail[..]);
     }
 
     #[test]
