@@ -59,17 +59,30 @@ pub fn linear(x: &[f32], n: usize, w: &Weight, b: Option<&[f32]>) -> Vec<f32> {
     }
 
     const ROWS_PER_TASK: usize = 16;
+    // With few input rows, read each weight straight from its stored
+    // format. With many, widen each weight row once and reuse it.
+    const FUSED_MAX_ROWS: usize = 4;
     let mut yt = vec![0.0f32; m * n];
     yt.par_chunks_mut(ROWS_PER_TASK * n)
         .enumerate()
         .for_each(|(task, chunk)| {
-            let mut w_row = vec![0.0f32; k];
+            let mut w_row = if n > FUSED_MAX_ROWS {
+                vec![0.0f32; k]
+            } else {
+                Vec::new()
+            };
             for (local, out_row) in chunk.chunks_mut(n).enumerate() {
                 let j = task * ROWS_PER_TASK + local;
-                w.row_f32(j, &mut w_row);
                 let bias = b.map_or(0.0, |b| b[j]);
-                for (r, out) in out_row.iter_mut().enumerate() {
-                    *out = dot(&x[r * k..(r + 1) * k], &w_row) + bias;
+                if n <= FUSED_MAX_ROWS {
+                    for (r, out) in out_row.iter_mut().enumerate() {
+                        *out = w.dot_row(j, &x[r * k..(r + 1) * k]) + bias;
+                    }
+                } else {
+                    w.row_f32(j, &mut w_row);
+                    for (r, out) in out_row.iter_mut().enumerate() {
+                        *out = dot(&x[r * k..(r + 1) * k], &w_row) + bias;
+                    }
                 }
             }
         });

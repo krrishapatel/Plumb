@@ -123,6 +123,14 @@ impl Model {
             Ok(data)
         };
         let mat = |name: &str, rows: usize, cols: usize, f: Format| -> Result<Weight> {
+            // bf16 in the file and bf16 wanted: copy the bits, skip f32.
+            if f == Format::Bf16 && st.info(name).is_some_and(|i| i.dtype == "BF16") {
+                let (shape, bits) = st.get_bf16_bits(name)?;
+                if shape != [rows, cols] {
+                    return Err(format!("{name}: expected shape {:?}, file has {shape:?}", [rows, cols]).into());
+                }
+                return Ok(Weight::from_bf16_bits(bits, rows, cols));
+            }
             Ok(Weight::new(get(name, &[rows, cols])?, rows, cols, f))
         };
 

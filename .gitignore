@@ -1,4 +1,7 @@
 /target
+/target.nosync
 /.venv
+/.venv.nosync
 /dumps
 __pycache__/
+/data

@@ -1,0 +1,3 @@
+{"mean_kl":0.0,"p99_kl":0.0,"perplexity":19.612403243115285,"perplexity_f32":19.612403243115285,"seconds":109.805487375,"tokens":4088,"top1_agreement":1.0,"weight_mb":988.205056,"weights":"Bf16"}
+{"mean_kl":0.003554800842941093,"p99_kl":0.019219166618391417,"perplexity":19.505586878652718,"perplexity_f32":19.612403243115285,"seconds":98.131645709,"tokens":4088,"top1_agreement":0.9718688845401174,"weight_mb":631.595008,"weights":"Q8"}
+{"mean_kl":0.16736072453905307,"p99_kl":1.1751110328924301,"perplexity":22.492367216392477,"perplexity_f32":19.612403243115285,"seconds":122.667440625,"tokens":4088,"top1_agreement":0.7896281800391389,"weight_mb":496.193536,"weights":"Q4"}

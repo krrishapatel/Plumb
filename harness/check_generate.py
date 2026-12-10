@@ -48,6 +48,7 @@ def main():
     ap.add_argument("--max-tokens", type=int, default=64)
     ap.add_argument("--bin", default=str(ROOT / "target" / "release" / "plumb"))
     ap.add_argument("--weights", default="bf16")
+    ap.add_argument("--device", default="cpu")
     args = ap.parse_args()
 
     model_dir = Path(snapshot_download("Qwen/Qwen2.5-0.5B-Instruct", local_files_only=True))
@@ -59,7 +60,7 @@ def main():
     for penalty, prompt in [(p, q) for p in (1.0, 1.1) for q in PROMPTS]:
         cmd = [args.bin, "generate", "--model", str(model_dir), "--prompt", prompt, "--temperature", "0",
                "--max-tokens", str(args.max_tokens), "--weights", args.weights, "--json",
-               "--repetition-penalty", str(penalty)]
+               "--repetition-penalty", str(penalty), "--device", args.device]
         ours = json.loads(subprocess.run(cmd, check=True, capture_output=True, text=True).stdout)
 
         msgs = [{"role": "user", "content": prompt}]

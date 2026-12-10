@@ -129,10 +129,10 @@ def run_torch(model, ids, layer_inputs=None):
     return got
 
 
-def run_plumb(binary, model_dir, ids, layer_inputs=None):
+def run_plumb(binary, model_dir, ids, layer_inputs=None, extra=()):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        cmd = [binary, "forward", "--model", str(model_dir), "--tokens", ",".join(map(str, ids)), "--dump", str(tmp / "dump")]
+        cmd = [binary, "forward", "--model", str(model_dir), "--tokens", ",".join(map(str, ids)), "--dump", str(tmp / "dump"), *extra]
         if layer_inputs is not None:
             (tmp / "inputs").mkdir()
             for i, x in enumerate(layer_inputs):
@@ -205,6 +205,10 @@ def main():
     ap.add_argument("--ratio", type=float, default=DEFAULT_RATIO, help="allowed plumb_err / torch_err")
     ap.add_argument("--bin", default=str(ROOT / "target" / "release" / "plumb"))
     ap.add_argument("--report", help="also write a markdown report (and a .json with every checkpoint) here")
+    ap.add_argument("--device", default="cpu", help="cpu or metal")
+    ap.add_argument("--weights", default="bf16",
+                    help="plumb's weight format. f32 and bf16 are exact copies of the file's weights; "
+                         "q8 and q4 are not, so for those the table is a report of quantization error, not a pass/fail test")
     ap.add_argument("--verbose", action="store_true", help="print every isolated checkpoint")
     args = ap.parse_args()
 
@@ -226,8 +230,9 @@ def main():
     torch_iso = run_torch(model32, ids, layer_inputs)
     del model32
 
-    names, plumb_e2e = run_plumb(args.bin, model_dir, ids)
-    _, plumb_iso = run_plumb(args.bin, model_dir, ids, layer_inputs)
+    extra = ["--device", args.device, "--weights", args.weights]
+    names, plumb_e2e = run_plumb(args.bin, model_dir, ids, extra=extra)
+    _, plumb_iso = run_plumb(args.bin, model_dir, ids, layer_inputs, extra=extra)
     if set(names) != set(truth):
         sys.exit(f"checkpoint names differ between plumb and torch: {sorted(set(names) ^ set(truth))}")
 
@@ -240,6 +245,7 @@ def main():
     next_tok = tok.decode([int(plumb_e2e["logits"][-1].argmax())])
 
     lines = format_report(args, len(ids), iso, e2e, agree, torch_agree, next_tok)
+    lines.insert(0, f"plumb device: {args.device}, weights: {args.weights}")
     print("\n" + "\n".join(lines))
     if args.verbose:
         print("\nevery isolated checkpoint:")
@@ -253,6 +259,9 @@ def main():
         )
 
     failures = [r for r in iso if not r["ok"]]
+    if args.weights in ("q8", "q4"):
+        print(f"\nREPORT ONLY: {args.weights} weights are rounded on purpose, so the float32 bar does not apply.")
+        return
     if failures:
         f = failures[0]
         print(f"\nFAIL: {len(failures)} checkpoint(s) out of tolerance. First one: {f['name']} "

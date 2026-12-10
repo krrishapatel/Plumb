@@ -123,6 +123,23 @@ impl SafeTensors {
         self.tensors.get(name)
     }
 
+    /// The raw bits of a bf16 tensor, with no conversion. Lets bf16 weights
+    /// go straight from the file into memory.
+    pub fn get_bf16_bits(&self, name: &str) -> Result<(Vec<usize>, Vec<u16>)> {
+        let info = self
+            .tensors
+            .get(name)
+            .ok_or_else(|| format!("tensor not found: {name}"))?;
+        if info.dtype != "BF16" {
+            return Err(format!("{name} is {}, not BF16", info.dtype).into());
+        }
+        let raw = &self.bytes.as_slice()[self.data_offset + info.start..self.data_offset + info.end];
+        Ok((
+            info.shape.clone(),
+            raw.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect(),
+        ))
+    }
+
     /// Load a tensor and convert every element to f32.
     pub fn get_f32(&self, name: &str) -> Result<(Vec<usize>, Vec<f32>)> {
         let info = self

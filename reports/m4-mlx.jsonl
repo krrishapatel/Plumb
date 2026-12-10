@@ -1,0 +1,5 @@
+{"engine": "mlx bf16", "perplexity": 19.612976662469112, "tokens": 4088, "seconds": 5.705878734588623}
+{"engine": "mlx q8 g32 (bf16 embedding)", "perplexity": 19.602551241556334, "tokens": 4088, "seconds": 4.633677959442139}
+{"engine": "mlx q4 g32 (bf16 embedding)", "perplexity": 22.224645775045662, "tokens": 4088, "seconds": 6.031009912490845}
+{"engine": "mlx q4 g32", "perplexity": 23.312220519904436, "tokens": 4088, "seconds": 5.708547115325928}
+{"engine": "mlx q4 g64", "perplexity": 23.915049152265084, "tokens": 4088, "seconds": 4.429666757583618}

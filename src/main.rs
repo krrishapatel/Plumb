@@ -10,10 +10,11 @@
 //!         --repetition-penalty R  default 1.1 (1 = off)
 //!         --seed S            default 0
 //!         --weights FMT       f32, bf16 (default), q8, q4
-//!         --no-cache          recompute everything each step (for benchmarks)
+//!         --no-cache          recompute everything each step (CPU only, for benchmarks)
+//!         --device D          cpu (default) or metal
 //!         --json              print ids and timings as JSON instead of text
 //!
-//!   plumb forward --model <dir> --tokens 1,2,3 [--dump <dir>] [--layer-inputs <dir>] [--weights FMT]
+//!   plumb forward --model <dir> --tokens 1,2,3 [--dump <dir>] [--layer-inputs <dir>] [--weights FMT] [--device D]
 //!       One forward pass. --dump writes every intermediate tensor as .npy
 //!       plus manifest.txt, for the harness. --layer-inputs reads
 //!       residual.0.npy, residual.1.npy, ... and uses them as the input to
@@ -21,6 +22,11 @@
 //!
 //!   plumb perplexity --model <dir> --tokens-file ids.txt [--window N] [--weights FMT]
 //!       Perplexity over a token file (whitespace-separated ids).
+//!
+//!   plumb eval --model <dir> --tokens-file ids.txt --weights FMT [--window N] [--device D]
+//!       How much accuracy a weight format loses. Runs an f32 copy of the
+//!       model and a FMT copy on the same text, and compares their
+//!       next-token distributions at every position.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -93,6 +99,7 @@ fn main() -> Result<()> {
         "generate" => cmd_generate(&flags),
         "forward" => cmd_forward(&flags),
         "perplexity" => cmd_perplexity(&flags),
+        "eval" => cmd_eval(&flags),
         _ => usage(),
     }
 }
@@ -107,6 +114,7 @@ fn cmd_generate(flags: &HashMap<String, String>) -> Result<()> {
         chat_prompt(prompt)
     };
     let ids = tok.encode(&text)?;
+    let max_new: usize = get(flags, "max-tokens", 256);
 
     let mut sampler = Sampler::new(
         get(flags, "temperature", 0.7),
@@ -121,23 +129,30 @@ fn cmd_generate(flags: &HashMap<String, String>) -> Result<()> {
         .filter_map(|s| tok.token_id(s))
         .collect();
     let json = flags.contains_key("json");
-    let mut engine = CpuEngine::new(&model, !flags.contains_key("no-cache"));
+    let cfg = model.cfg.clone();
 
     let mut stream = StreamDecoder::default();
     let mut stdout = std::io::stdout();
-    let (out, stats) = generate(
-        &mut engine,
-        &ids,
-        get(flags, "max-tokens", 256),
-        &mut sampler,
-        &stop,
-        &mut |id| {
-            if !json && !stop.contains(&id) {
-                print!("{}", stream.push(&tok, id));
-                stdout.flush().ok();
-            }
-        },
-    )?;
+    let mut on_token = |id: u32| {
+        if !json && !stop.contains(&id) {
+            print!("{}", stream.push(&tok, id));
+            stdout.flush().ok();
+        }
+    };
+    let (out, stats) = match flags.get("device").map_or("cpu", String::as_str) {
+        "cpu" => {
+            let mut engine = CpuEngine::new(&model, !flags.contains_key("no-cache"));
+            generate(&mut engine, &ids, max_new, &mut sampler, &stop, &mut on_token)?
+        }
+        #[cfg(target_os = "macos")]
+        "metal" => {
+            let mut engine = plumb::metal::MetalEngine::new(&model, ids.len() + max_new)?;
+            drop(model); // the GPU has its own copy now
+            generate(&mut engine, &ids, max_new, &mut sampler, &stop, &mut on_token)?
+        }
+        other => return Err(format!("unknown device {other}").into()),
+    };
+    let kv_bytes = (ids.len() + out.len()) * cfg.num_hidden_layers * 2 * cfg.num_key_value_heads * cfg.head_dim() * 4;
 
     if json {
         println!(
@@ -150,7 +165,7 @@ fn cmd_generate(flags: &HashMap<String, String>) -> Result<()> {
                 "prefill_tok_per_s": stats.prefill_tok_per_s(),
                 "decode_tok_per_s": stats.decode_tok_per_s(),
                 "peak_rss_mb": peak_rss_bytes() as f64 / 1e6,
-                "kv_cache_mb": engine.cache.bytes() as f64 / 1e6,
+                "kv_cache_mb": kv_bytes as f64 / 1e6,
             })
         );
     } else {
@@ -199,7 +214,16 @@ fn cmd_forward(flags: &HashMap<String, String>) -> Result<()> {
     };
 
     let t0 = Instant::now();
-    let logits = model.forward_with(&tokens, &mut tap, overrides.as_deref())?;
+    let logits = match flags.get("device").map_or("cpu", String::as_str) {
+        "cpu" => model.forward_with(&tokens, &mut tap, overrides.as_deref())?,
+        #[cfg(target_os = "macos")]
+        "metal" => plumb::metal::MetalEngine::new(&model, tokens.len())?.forward_debug(
+            &tokens,
+            &mut tap,
+            overrides.as_deref(),
+        )?,
+        other => return Err(format!("unknown device {other}").into()),
+    };
     eprintln!("forward pass over {} tokens took {:.2?}", tokens.len(), t0.elapsed());
     if let Some(e) = dump_err {
         return Err(e);
@@ -235,9 +259,7 @@ fn cmd_perplexity(flags: &HashMap<String, String>) -> Result<()> {
         let logits = model.forward(chunk, &mut |_, _, _| {})?;
         for t in 0..chunk.len() - 1 {
             let row = &logits[t * vocab..(t + 1) * vocab];
-            let max = row.iter().fold(f32::NEG_INFINITY, |m, v| m.max(*v)) as f64;
-            let log_sum: f64 = row.iter().map(|v| (*v as f64 - max).exp()).sum::<f64>().ln() + max;
-            nll += log_sum - row[chunk[t + 1] as usize] as f64;
+            nll += log_sum_exp(row) - row[chunk[t + 1] as usize] as f64;
             count += 1;
         }
     }
@@ -245,6 +267,99 @@ fn cmd_perplexity(flags: &HashMap<String, String>) -> Result<()> {
     println!(
         "{}",
         serde_json::json!({ "perplexity": ppl, "tokens": count, "seconds": t0.elapsed().as_secs_f64() })
+    );
+    Ok(())
+}
+
+/// log(sum(exp(row))), computed stably.
+fn log_sum_exp(row: &[f32]) -> f64 {
+    let max = row.iter().fold(f32::NEG_INFINITY, |m, v| m.max(*v)) as f64;
+    row.iter().map(|v| (*v as f64 - max).exp()).sum::<f64>().ln() + max
+}
+
+/// Compare a weight format against f32 on real text.
+///
+///   perplexity   exp(mean negative log-likelihood of the true next token)
+///                for each model. The headline number, but it can hide
+///                damage: errors that hurt some tokens and help others
+///                cancel out in the average.
+///   KL           mean KL divergence from the f32 next-token distribution
+///                to the quantized one. Zero means identical predictions.
+///                It looks at the whole distribution, not just the true
+///                token, so it does not cancel out. llama.cpp reports the
+///                same number for its quantization types.
+///   top-1        how often both pick the same most likely token.
+fn cmd_eval(flags: &HashMap<String, String>) -> Result<()> {
+    let dir = PathBuf::from(flags.get("model").unwrap_or_else(|| usage()));
+    let format = Format::parse(flags.get("weights").map_or("q8", String::as_str)).unwrap_or_else(|| usage());
+    let ids = parse_ids(&std::fs::read_to_string(
+        flags.get("tokens-file").unwrap_or_else(|| usage()),
+    )?)?;
+    let window: usize = get(flags, "window", 512);
+    let reference = Model::load(&dir, Format::F32)?;
+    let model = Model::load(&dir, format)?;
+    let vocab = model.cfg.vocab_size;
+    let weight_mb = model.weight_bytes() as f64 / 1e6;
+
+    // Both models as "tokens in, all logits out", on the chosen device.
+    type Run<'a> = Box<dyn FnMut(&[u32]) -> Result<Vec<f32>> + 'a>;
+    let (mut run_ref, mut run): (Run, Run) = match flags.get("device").map_or("cpu", String::as_str) {
+        "cpu" => (
+            Box::new(|t: &[u32]| reference.forward(t, &mut |_, _, _| {})),
+            Box::new(|t: &[u32]| model.forward(t, &mut |_, _, _| {})),
+        ),
+        #[cfg(target_os = "macos")]
+        "metal" => {
+            let mut a = plumb::metal::MetalEngine::new(&reference, window)?;
+            let mut b = plumb::metal::MetalEngine::new(&model, window)?;
+            (
+                Box::new(move |t: &[u32]| a.forward_all(t)),
+                Box::new(move |t: &[u32]| b.forward_all(t)),
+            )
+        }
+        other => return Err(format!("unknown device {other}").into()),
+    };
+
+    let (mut nll_ref, mut nll, mut kl, mut agree, mut count) = (0.0f64, 0.0f64, 0.0f64, 0usize, 0usize);
+    let mut kl_values = Vec::new();
+    let t0 = Instant::now();
+    for chunk in ids.chunks(window).filter(|c| c.len() > 1) {
+        let a = run_ref(chunk)?;
+        let b = run(chunk)?;
+        for t in 0..chunk.len() - 1 {
+            let ra = &a[t * vocab..(t + 1) * vocab];
+            let rb = &b[t * vocab..(t + 1) * vocab];
+            let (la, lb) = (log_sum_exp(ra), log_sum_exp(rb));
+            let target = chunk[t + 1] as usize;
+            nll_ref += la - ra[target] as f64;
+            nll += lb - rb[target] as f64;
+            // KL(p || q) = sum p * (log p - log q)
+            let mut k = 0.0f64;
+            for (x, y) in ra.iter().zip(rb) {
+                let lp = *x as f64 - la;
+                k += lp.exp() * (lp - (*y as f64 - lb));
+            }
+            kl += k;
+            kl_values.push(k);
+            agree += (plumb::sampler::argmax(ra) == plumb::sampler::argmax(rb)) as usize;
+            count += 1;
+        }
+    }
+    kl_values.sort_by(f64::total_cmp);
+    let n = count as f64;
+    println!(
+        "{}",
+        serde_json::json!({
+            "weights": format!("{format:?}"),
+            "weight_mb": weight_mb,
+            "tokens": count,
+            "perplexity_f32": (nll_ref / n).exp(),
+            "perplexity": (nll / n).exp(),
+            "mean_kl": kl / n,
+            "p99_kl": kl_values[(kl_values.len() * 99 / 100).min(kl_values.len() - 1)],
+            "top1_agreement": agree as f64 / n,
+            "seconds": t0.elapsed().as_secs_f64(),
+        })
     );
     Ok(())
 }

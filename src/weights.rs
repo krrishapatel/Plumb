@@ -74,6 +74,16 @@ impl Weight {
         Weight { rows, cols, data }
     }
 
+    /// Wrap bf16 bits as they come from the file.
+    pub fn from_bf16_bits(bits: Vec<u16>, rows: usize, cols: usize) -> Self {
+        assert_eq!(bits.len(), rows * cols);
+        Weight {
+            rows,
+            cols,
+            data: Data::Bf16(bits),
+        }
+    }
+
     pub fn format(&self) -> Format {
         match self.data {
             Data::F32(_) => Format::F32,
@@ -113,6 +123,65 @@ impl Weight {
                         o[2 * i + 1] = ((b >> 4) as i32 - 8) as f32 * s;
                     }
                 }
+            }
+        }
+    }
+
+    /// Dot product of row `r` with `x`, reading the stored format directly.
+    ///
+    /// This is the decode path. With one input row, each weight is used
+    /// once, so widening a whole row into a buffer first (`row_f32`) means
+    /// writing and reading it again for nothing. Here each weight is
+    /// widened in a register and used right away. Same 8-accumulator
+    /// pattern as ops::dot, so the compiler can vectorize it.
+    #[inline]
+    pub fn dot_row(&self, r: usize, x: &[f32]) -> f32 {
+        let c = self.cols;
+        debug_assert_eq!(x.len(), c);
+        match &self.data {
+            Data::F32(v) => crate::ops::dot(&v[r * c..(r + 1) * c], x),
+            Data::Bf16(v) => {
+                let w = &v[r * c..(r + 1) * c];
+                let mut acc = [0.0f32; 8];
+                for (xc, wc) in x.chunks_exact(8).zip(w.chunks_exact(8)) {
+                    for i in 0..8 {
+                        acc[i] += xc[i] * f32::from_bits((wc[i] as u32) << 16);
+                    }
+                }
+                let tail = c - c % 8;
+                let rest: f32 = (tail..c).map(|i| x[i] * f32::from_bits((w[i] as u32) << 16)).sum();
+                acc.iter().sum::<f32>() + rest
+            }
+            Data::Q8 { q, scales } => {
+                let w = &q[r * c..(r + 1) * c];
+                let mut acc = [0.0f32; 8];
+                for (xc, wc) in x.chunks_exact(8).zip(w.chunks_exact(8)) {
+                    for i in 0..8 {
+                        acc[i] += xc[i] * wc[i] as f32;
+                    }
+                }
+                let tail = c - c % 8;
+                let rest: f32 = (tail..c).map(|i| x[i] * w[i] as f32).sum();
+                (acc.iter().sum::<f32>() + rest) * scales[r]
+            }
+            Data::Q4 { packed, scales } => {
+                // Each group: sum x * (nibble - 8), then one multiply by the scale.
+                let groups = c / Q4_GROUP;
+                let mut total = 0.0f32;
+                for g in 0..groups {
+                    let gi = r * groups + g;
+                    let bytes = &packed[gi * Q4_GROUP / 2..(gi + 1) * Q4_GROUP / 2];
+                    let xg = &x[g * Q4_GROUP..(g + 1) * Q4_GROUP];
+                    let mut acc = [0.0f32; 8];
+                    for (xc, bc) in xg.chunks_exact(8).zip(bytes.chunks_exact(4)) {
+                        for i in 0..4 {
+                            acc[2 * i] += xc[2 * i] * ((bc[i] & 0x0f) as i32 - 8) as f32;
+                            acc[2 * i + 1] += xc[2 * i + 1] * ((bc[i] >> 4) as i32 - 8) as f32;
+                        }
+                    }
+                    total += acc.iter().sum::<f32>() * scales[gi];
+                }
+                total
             }
         }
     }
@@ -162,10 +231,20 @@ fn quantize_q8(values: &[f32], rows: usize, cols: usize) -> Data {
     Data::Q8 { q, scales }
 }
 
-/// Symmetric int4, one scale per group of 32. With only 15 levels, one big
-/// outlier in a row would waste most levels on every other weight. Small
-/// groups keep that damage local, which is why int4 needs groups and int8
-/// can get away with one scale per row.
+/// int4, one scale per group of 32, values -8..7.
+///
+/// With only 16 levels, one big outlier in a row would waste most levels
+/// on every other weight. Small groups keep that damage local, which is why
+/// int4 needs groups and int8 can get away with one scale per row.
+///
+/// Choosing the scale: the simple choice maps the largest |w| to 7 and
+/// rounds everything else (`naive_q4_scale`). That wastes level -8, and
+/// it is tuned for the one biggest weight instead of the other 31. So we
+/// try a range of scales (both signs, so the biggest weight can land on
+/// -8) and keep the one with the least squared error. The naive scale is
+/// one of the candidates, so this is never worse. Then, with the integers
+/// fixed, we refit the scale by least squares, which also can only lower
+/// the error. llama.cpp's quantizers use the same search idea.
 fn quantize_q4(values: &[f32], cols: usize) -> Data {
     assert!(
         cols.is_multiple_of(Q4_GROUP),
@@ -174,15 +253,64 @@ fn quantize_q4(values: &[f32], cols: usize) -> Data {
     let mut packed = Vec::with_capacity(values.len() / 2);
     let mut scales = Vec::with_capacity(values.len() / Q4_GROUP);
     for group in values.chunks_exact(Q4_GROUP) {
-        let max = group.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        let scale = if max == 0.0 { 1.0 } else { max / 7.0 };
+        let (scale, q) = best_q4_group(group);
         scales.push(scale);
-        let nib = |v: f32| ((v / scale).round().clamp(-7.0, 7.0) as i32 + 8) as u8;
-        for pair in group.chunks_exact(2) {
-            packed.push(nib(pair[0]) | (nib(pair[1]) << 4));
+        for pair in q.chunks_exact(2) {
+            packed.push(((pair[0] + 8) as u8) | (((pair[1] + 8) as u8) << 4));
         }
     }
     Data::Q4 { packed, scales }
+}
+
+fn naive_q4_scale(group: &[f32]) -> f32 {
+    let max = group.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    if max == 0.0 { 1.0 } else { max / 7.0 }
+}
+
+fn q4_round(group: &[f32], scale: f32) -> ([i8; Q4_GROUP], f32) {
+    let mut q = [0i8; Q4_GROUP];
+    let mut err = 0.0;
+    for (qi, &v) in q.iter_mut().zip(group) {
+        *qi = (v / scale).round().clamp(-8.0, 7.0) as i8;
+        let e = v - *qi as f32 * scale;
+        err += e * e;
+    }
+    (q, err)
+}
+
+fn best_q4_group(group: &[f32]) -> (f32, [i8; Q4_GROUP]) {
+    let naive = naive_q4_scale(group);
+    let max = naive * 7.0;
+    let (mut best_scale, (mut best_q, mut best_err)) = (naive, q4_round(group, naive));
+    if max == 0.0 {
+        return (best_scale, best_q);
+    }
+    // Candidate scales: max / L for L from 5.0 to 9.0 in steps of 0.1, both signs.
+    for i in 0..=40 {
+        for sign in [1.0, -1.0] {
+            let scale = sign * max / (5.0 + 0.1 * i as f32);
+            let (q, err) = q4_round(group, scale);
+            if err < best_err {
+                (best_scale, best_q, best_err) = (scale, q, err);
+            }
+        }
+    }
+    // Least-squares scale for these integers: minimizes sum (v - s*q)^2.
+    let (num, den) = group.iter().zip(&best_q).fold((0.0, 0.0), |(n, d), (&v, &q)| {
+        (n + v * q as f32, d + (q as f32).powi(2))
+    });
+    if den > 0.0 {
+        let refit = num / den;
+        let err: f32 = group
+            .iter()
+            .zip(&best_q)
+            .map(|(&v, &q)| (v - q as f32 * refit).powi(2))
+            .sum();
+        if err < best_err {
+            best_scale = refit;
+        }
+    }
+    (best_scale, best_q)
 }
 
 #[cfg(test)]
@@ -216,22 +344,51 @@ mod tests {
     }
 
     #[test]
-    fn quantization_error_stays_within_half_a_step() {
+    fn q8_error_stays_within_half_a_step() {
         let (rows, cols) = (8, 128);
         let vals = sample(rows, cols);
-        for format in [Format::Q8, Format::Q4] {
+        let back = Weight::new(vals.clone(), rows, cols, Format::Q8).to_f32();
+        for (orig, deq) in vals.chunks(cols).zip(back.chunks(cols)) {
+            let step = orig.iter().fold(0.0f32, |m, v| m.max(v.abs())) / 127.0;
+            for (a, b) in orig.iter().zip(deq) {
+                assert!((a - b).abs() <= step / 2.0 + 1e-7, "{a} vs {b}");
+            }
+        }
+    }
+
+    #[test]
+    fn q4_search_never_loses_to_naive_rounding() {
+        let (rows, cols) = (8, 128);
+        let vals = sample(rows, cols);
+        let back = Weight::new(vals.clone(), rows, cols, Format::Q4).to_f32();
+        let (mut ours, mut naive) = (0.0f32, 0.0f32);
+        for (orig, deq) in vals.chunks(Q4_GROUP).zip(back.chunks(Q4_GROUP)) {
+            let e: f32 = orig.iter().zip(deq).map(|(a, b)| (a - b).powi(2)).sum();
+            let n = q4_round(orig, naive_q4_scale(orig)).1;
+            assert!(e <= n * (1.0 + 1e-5) + 1e-12, "group error {e} worse than naive {n}");
+            ours += e;
+            naive += n;
+        }
+        // On this data the search should help noticeably, not just tie.
+        assert!(ours < 0.9 * naive, "search error {ours} vs naive {naive}");
+    }
+
+    #[test]
+    fn fused_dot_matches_widen_then_dot() {
+        let (rows, cols) = (5, 96);
+        let vals = sample(rows, cols);
+        let x: Vec<f32> = (0..cols).map(|i| (i as f32 * 0.3).cos()).collect();
+        for format in [Format::F32, Format::Bf16, Format::Q8, Format::Q4] {
             let w = Weight::new(vals.clone(), rows, cols, format);
-            let back = w.to_f32();
-            let (group, levels) = if format == Format::Q8 {
-                (cols, 127.0)
-            } else {
-                (Q4_GROUP, 7.0)
-            };
-            for (g, (orig, deq)) in vals.chunks(group).zip(back.chunks(group)).enumerate() {
-                let step = orig.iter().fold(0.0f32, |m, v| m.max(v.abs())) / levels;
-                for (a, b) in orig.iter().zip(deq) {
-                    assert!((a - b).abs() <= step / 2.0 + 1e-7, "{format:?} group {g}: {a} vs {b}");
-                }
+            let mut row = vec![0.0; cols];
+            for r in 0..rows {
+                w.row_f32(r, &mut row);
+                let want: f32 = row.iter().zip(&x).map(|(a, b)| a * b).sum();
+                let got = w.dot_row(r, &x);
+                assert!(
+                    (got - want).abs() <= 1e-5 * (1.0 + want.abs()),
+                    "{format:?} row {r}: {got} vs {want}"
+                );
             }
         }
     }
