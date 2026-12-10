@@ -216,10 +216,26 @@ What the table shows:
 
 The workload is fixed by `harness/bench.py`. Each engine runs in its own process, one at a time.
 
+### Against llama.cpp
+
+llama.cpp (build 12977) on the same model, converted to GGUF with its own script and quantized with `llama-quantize`. Measured with `llama-bench`: prefill on a 512-token prompt, decode as 128 tokens generated after 512 tokens of context, mean of 3 runs, 4 CPU threads. Raw output is in [`reports/llama-cpp-bench.jsonl`](reports/llama-cpp-bench.jsonl). plumb's numbers are from the table above.
+
+| device | weights | llama.cpp prefill | plumb prefill | llama.cpp decode | plumb decode |
+|---|---|---|---|---|---|
+| Metal | bf16 | 1,072 | 749 | 38.9 | 32.9 |
+| Metal | int8 (Q8_0), bf16 embedding | 939 | 655 | 47.8 | 42.4 |
+| Metal | int4 (Q4_0), bf16 embedding | 1,018 | 622 | 67.9 | 49.9 |
+| Metal | int4 (Q4_0), embedding quantized too (llama.cpp's default) | 1,240 | | 80.1 | |
+| CPU | bf16 | 335 | 40 | 4.5 | 16.2 |
+| CPU | int8 (Q8_0), bf16 embedding | 304 | 63 | 14.0 | 24.8 |
+| CPU | int4 (Q4_0), bf16 embedding | 302 | 63 | 11.4 | 12.3 |
+| CPU | int4 (Q4_0), embedding quantized too (llama.cpp's default) | 321 | | 60.6 | |
+
+All in tokens per second. On the GPU, plumb's decode is 74 to 89% of llama.cpp's at matched settings, and prefill is 60 to 70%. On the CPU, llama.cpp's prefill is 5 to 8 times faster, for the same reason as PyTorch: its matmul uses Apple's matrix hardware. plumb decodes faster on the CPU when the 151936 x 896 output layer is kept in bf16. llama.cpp's CPU path is slow on bf16, and that one matrix is over a quarter of the model. Once it is quantized too, llama.cpp's CPU decode jumps to 60 tok/s.
+
 ## Limits
 
 - Only Qwen2 models. Llama 3.2 needs a small change (no q/k/v bias, different RoPE scaling).
 - One sequence at a time, no batching of separate requests.
 - The GPU KV cache is sized for the prompt plus `--max-tokens` when generation starts, so a single run cannot grow past that. Long contexts are untested beyond about 600 tokens.
-- The llama.cpp comparison from the original plan is not in the tables yet. It needs the model converted to GGUF with llama.cpp's conversion script first.
 - The Metal backend keeps a CPU copy of the weights after uploading them, which wastes about 0.5 to 1 GB.
