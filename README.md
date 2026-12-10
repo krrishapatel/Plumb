@@ -231,7 +231,7 @@ llama.cpp (build 12977) on the same model, converted to GGUF with its own script
 | CPU | int4 (Q4_0), bf16 embedding | 302 | 63 | 11.4 | 12.3 |
 | CPU | int4 (Q4_0), embedding quantized too (llama.cpp's default) | 321 | | 60.6 | |
 
-All in tokens per second. On the GPU, plumb's decode is 74 to 89% of llama.cpp's at matched settings, and prefill is 60 to 70%. On the CPU, llama.cpp's prefill is 5 to 8 times faster, for the same reason as PyTorch: its matmul uses Apple's matrix hardware. plumb decodes faster on the CPU when the 151936 x 896 output layer is kept in bf16. llama.cpp's CPU path is slow on bf16, and that one matrix is over a quarter of the model. Once it is quantized too, llama.cpp's CPU decode jumps to 60 tok/s.
+All in tokens per second. On the GPU, plumb's decode is 73 to 89% of llama.cpp's at matched settings, and prefill is 60 to 70%. On the CPU, llama.cpp's prefill is 5 to 8 times faster, for the same reason as PyTorch: its matmul uses Apple's matrix hardware. plumb decodes faster on the CPU when the 151936 x 896 output layer is kept in bf16. llama.cpp's CPU path is slow on bf16, and that one matrix is over a quarter of the model. Once it is quantized too, llama.cpp's CPU decode jumps to 60 tok/s.
 
 ## Limits
 

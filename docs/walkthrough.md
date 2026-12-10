@@ -143,7 +143,7 @@ There are three matmul kernels, picked by how many tokens are in the batch:
 
 **How did you check the GPU code?** The same way as the CPU: the float64 harness at all 219 checkpoints, plus Rust tests that compare GPU logits to CPU logits for every weight format and every kernel path, plus greedy generation matching Hugging Face token for token.
 
-**How does plumb compare to llama.cpp?** On the GPU at matched settings, plumb decodes at 74 to 89% of llama.cpp's speed and prefills at 60 to 70%. On the CPU, llama.cpp prefills 5 to 8 times faster because its matmul uses Apple's matrix hardware, while plumb decodes faster when the output layer is in bf16, a case llama.cpp's CPU code handles slowly.
+**How does plumb compare to llama.cpp?** On the GPU at matched settings, plumb decodes at 73 to 89% of llama.cpp's speed and prefills at 60 to 70%. On the CPU, llama.cpp prefills 5 to 8 times faster because its matmul uses Apple's matrix hardware, while plumb decodes faster when the output layer is in bf16, a case llama.cpp's CPU code handles slowly.
 
 **How does plumb compare to MLX?** See the benchmark table in the README. MLX is about 1.5 times faster on the GPU, in both prefill and decode. In decode the gap is how much of the memory bandwidth the kernels get, and MLX launches fewer kernels per token. In prefill, its matmul kernels are more tuned than my 32 x 32 tile. On accuracy, at the same settings (int4, groups of 32, bf16 output layer) plumb's int4 is a bit worse (22.5 vs 22.2 perplexity) because MLX stores an offset per group as well as a scale.
 
