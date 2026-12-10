@@ -1,0 +1,2696 @@
+{
+ "prompt": "Once upon a time, in a small village at the edge of a large forest, there lived an old woman who kept bees. Every morning she walked out to the hives, spoke to them softly, and told them the news of the village. The other villagers thought she was strange, but",
+ "tokens": [
+  12522,
+  5193,
+  264,
+  882,
+  11,
+  304,
+  264,
+  2613,
+  14126,
+  518,
+  279,
+  6821,
+  315,
+  264,
+  3460,
+  13638,
+  11,
+  1052,
+  12163,
+  458,
+  2310,
+  5220,
+  879,
+  8604,
+  39458,
+  13,
+  7209,
+  6556,
+  1340,
+  14858,
+  700,
+  311,
+  279,
+  305,
+  1886,
+  11,
+  12290,
+  311,
+  1105,
+  56050,
+  11,
+  323,
+  3229,
+  1105,
+  279,
+  3669,
+  315,
+  279,
+  14126,
+  13,
+  576,
+  1008,
+  60821,
+  3381,
+  1340,
+  572,
+  14888,
+  11,
+  714
+ ],
+ "isolated": [
+  {
+   "name": "embed",
+   "plumb_err": 0.0,
+   "torch_err": 0.0,
+   "ok": true
+  },
+  {
+   "name": "layers.0.input_norm",
+   "plumb_err": 1.693457579859364e-07,
+   "torch_err": 3.9247514726354356e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.0.q_proj",
+   "plumb_err": 1.0227207909498159e-07,
+   "torch_err": 2.267315663780468e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.0.k_proj",
+   "plumb_err": 5.805141756235047e-08,
+   "torch_err": 2.3373045543405566e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.0.v_proj",
+   "plumb_err": 6.02459163090615e-07,
+   "torch_err": 6.017658479733118e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.0.attn_context",
+   "plumb_err": 8.012266797691679e-06,
+   "torch_err": 3.6910368689456403e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.0.attn",
+   "plumb_err": 1.4234751104569577e-06,
+   "torch_err": 4.4485039809189015e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.0.post_norm",
+   "plumb_err": 1.3491639545798909e-06,
+   "torch_err": 6.1595612570521245e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.0.mlp",
+   "plumb_err": 2.074056520883966e-06,
+   "torch_err": 5.985742429593941e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.0.out",
+   "plumb_err": 2.07203468600666e-06,
+   "torch_err": 6.080622914033472e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.input_norm",
+   "plumb_err": 9.738998977074829e-08,
+   "torch_err": 3.387477905069506e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.1.q_proj",
+   "plumb_err": 3.670646547626979e-07,
+   "torch_err": 1.466674481264757e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.k_proj",
+   "plumb_err": 5.217801216973465e-08,
+   "torch_err": 1.7749875214673567e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.v_proj",
+   "plumb_err": 3.2566536766901516e-07,
+   "torch_err": 1.4860960040949335e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.attn_context",
+   "plumb_err": 2.2207655844392383e-06,
+   "torch_err": 5.9532542852229275e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.attn",
+   "plumb_err": 1.0393212437907398e-06,
+   "torch_err": 4.986461078370348e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.post_norm",
+   "plumb_err": 5.374992314742379e-07,
+   "torch_err": 3.09699960977737e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.mlp",
+   "plumb_err": 1.6563525392813192e-06,
+   "torch_err": 4.380026115913824e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.out",
+   "plumb_err": 6.6333728822043e-07,
+   "torch_err": 2.3672079214525504e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.input_norm",
+   "plumb_err": 1.7623406108798504e-07,
+   "torch_err": 3.4156112816726745e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.2.q_proj",
+   "plumb_err": 8.715749729723473e-07,
+   "torch_err": 1.2051304959547957e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.k_proj",
+   "plumb_err": 1.0449484641200676e-07,
+   "torch_err": 1.4897913664844104e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.v_proj",
+   "plumb_err": 1.0296825994223285e-06,
+   "torch_err": 1.0495968378425154e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.attn_context",
+   "plumb_err": 2.5466531151801664e-06,
+   "torch_err": 1.1213953933679845e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.2.attn",
+   "plumb_err": 1.654490662523304e-06,
+   "torch_err": 3.5760895739432027e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.post_norm",
+   "plumb_err": 2.38540532810143e-07,
+   "torch_err": 1.1075769938677318e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.mlp",
+   "plumb_err": 3.1979372684846727e-06,
+   "torch_err": 3.039267488525273e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.out",
+   "plumb_err": 3.2220576337182056e-06,
+   "torch_err": 3.063958269369255e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.input_norm",
+   "plumb_err": 9.802898361077624e-08,
+   "torch_err": 3.2676327870258745e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.3.q_proj",
+   "plumb_err": 4.358017475499935e-07,
+   "torch_err": 1.4853362455576544e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.k_proj",
+   "plumb_err": 5.757546873217595e-07,
+   "torch_err": 1.4916930561959321e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.v_proj",
+   "plumb_err": 1.3095121530941293e-06,
+   "torch_err": 1.709999800303057e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.attn_context",
+   "plumb_err": 2.059288691125009e-06,
+   "torch_err": 9.064289995104387e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.attn",
+   "plumb_err": 1.1026088314154586e-06,
+   "torch_err": 5.17445161076366e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.post_norm",
+   "plumb_err": 1.0665591098852857e-07,
+   "torch_err": 1.8672950819831584e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.3.mlp",
+   "plumb_err": 1.0348759796141216e-06,
+   "torch_err": 8.205309608958951e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.3.out",
+   "plumb_err": 5.31097117946905e-07,
+   "torch_err": 3.809826585700151e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.4.input_norm",
+   "plumb_err": 8.851341593539274e-08,
+   "torch_err": 3.8276071755845514e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.4.q_proj",
+   "plumb_err": 2.737788241018569e-07,
+   "torch_err": 3.1744278414105392e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.k_proj",
+   "plumb_err": 5.460589962730558e-07,
+   "torch_err": 2.626705893933325e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.v_proj",
+   "plumb_err": 1.864557657947724e-06,
+   "torch_err": 1.2663470847616268e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.attn_context",
+   "plumb_err": 5.0093761179424134e-06,
+   "torch_err": 7.19227910178865e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.attn",
+   "plumb_err": 2.4942057172986143e-06,
+   "torch_err": 2.281135855394547e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.post_norm",
+   "plumb_err": 2.0889009952608735e-07,
+   "torch_err": 3.1397252754236357e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.4.mlp",
+   "plumb_err": 1.1182765760645368e-06,
+   "torch_err": 9.051160678743563e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.4.out",
+   "plumb_err": 2.5374460630972416e-08,
+   "torch_err": 2.5374460630972416e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.5.input_norm",
+   "plumb_err": 1.246897176406269e-07,
+   "torch_err": 2.149050788779207e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.5.q_proj",
+   "plumb_err": 3.1541007367592445e-07,
+   "torch_err": 2.919479345999979e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.k_proj",
+   "plumb_err": 6.053225619886827e-07,
+   "torch_err": 9.20621805561886e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.5.v_proj",
+   "plumb_err": 9.117544556078778e-07,
+   "torch_err": 1.2270597316445228e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.attn_context",
+   "plumb_err": 1.933484105612553e-06,
+   "torch_err": 4.577717207700404e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.attn",
+   "plumb_err": 9.712321138663602e-07,
+   "torch_err": 1.9530868918092773e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.post_norm",
+   "plumb_err": 1.1318975493590524e-07,
+   "torch_err": 2.730945993233263e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.5.mlp",
+   "plumb_err": 1.5944775508828392e-06,
+   "torch_err": 1.521663134402986e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.out",
+   "plumb_err": 6.938924173577693e-08,
+   "torch_err": 6.938924173577693e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.6.input_norm",
+   "plumb_err": 5.568364489138207e-08,
+   "torch_err": 3.1819225652218325e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.6.q_proj",
+   "plumb_err": 3.2891168242740225e-07,
+   "torch_err": 2.101123483639012e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.k_proj",
+   "plumb_err": 6.176584597540544e-07,
+   "torch_err": 1.0102149897849282e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.v_proj",
+   "plumb_err": 1.1817950760506392e-06,
+   "torch_err": 8.612963584245957e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.6.attn_context",
+   "plumb_err": 2.1295966023666374e-06,
+   "torch_err": 7.510120580201637e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.attn",
+   "plumb_err": 1.5193243077088677e-06,
+   "torch_err": 3.022082031293962e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.post_norm",
+   "plumb_err": 1.5923833508385611e-07,
+   "torch_err": 1.508047786825776e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.6.mlp",
+   "plumb_err": 1.8825710314767072e-06,
+   "torch_err": 2.9181698896223395e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.out",
+   "plumb_err": 2.143702300500374e-08,
+   "torch_err": 2.143702300500374e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.7.input_norm",
+   "plumb_err": 8.860997171800168e-08,
+   "torch_err": 4.927191252480811e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.7.q_proj",
+   "plumb_err": 2.152627952012441e-07,
+   "torch_err": 2.0767160605566266e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.7.k_proj",
+   "plumb_err": 6.051013438558204e-07,
+   "torch_err": 1.2302135878208574e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.7.v_proj",
+   "plumb_err": 7.670477548327322e-07,
+   "torch_err": 7.670477548327322e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.7.attn_context",
+   "plumb_err": 1.6132428925267067e-06,
+   "torch_err": 5.445252630165122e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.7.attn",
+   "plumb_err": 2.091492303556895e-06,
+   "torch_err": 1.0252044160837714e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.7.post_norm",
+   "plumb_err": 1.1733022654332092e-07,
+   "torch_err": 2.8670782044280906e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.7.mlp",
+   "plumb_err": 1.380494258380639e-06,
+   "torch_err": 2.2495266857340624e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.7.out",
+   "plumb_err": 6.185958596546164e-08,
+   "torch_err": 6.185958596546164e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.8.input_norm",
+   "plumb_err": 1.3611023685275926e-07,
+   "torch_err": 2.4415254350706817e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.8.q_proj",
+   "plumb_err": 7.288564871074284e-07,
+   "torch_err": 2.0512647673561332e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.k_proj",
+   "plumb_err": 3.7472138447463264e-08,
+   "torch_err": 1.3242705708979646e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.v_proj",
+   "plumb_err": 9.95950724621201e-07,
+   "torch_err": 1.0621274043271064e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.attn_context",
+   "plumb_err": 3.328591673265639e-06,
+   "torch_err": 5.3801028846079285e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.attn",
+   "plumb_err": 3.0567277056448618e-06,
+   "torch_err": 5.889283550687496e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.post_norm",
+   "plumb_err": 1.9197759978806365e-07,
+   "torch_err": 3.767379965765761e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.8.mlp",
+   "plumb_err": 2.0558451627872625e-06,
+   "torch_err": 6.007973694099504e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.out",
+   "plumb_err": 3.829176347391231e-08,
+   "torch_err": 3.829176347391231e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.9.input_norm",
+   "plumb_err": 1.4457550283451335e-07,
+   "torch_err": 5.0514332315673335e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.9.q_proj",
+   "plumb_err": 2.8537338331905514e-07,
+   "torch_err": 1.9774559394154642e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.k_proj",
+   "plumb_err": 8.383214169266859e-07,
+   "torch_err": 1.0042306676319647e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.v_proj",
+   "plumb_err": 8.131343324865328e-07,
+   "torch_err": 8.131343324865328e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.9.attn_context",
+   "plumb_err": 1.438766348973026e-06,
+   "torch_err": 3.845596628684872e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.attn",
+   "plumb_err": 1.5735575019829088e-06,
+   "torch_err": 2.9414756758086095e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.post_norm",
+   "plumb_err": 9.978378146331434e-08,
+   "torch_err": 1.891975914518802e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.9.mlp",
+   "plumb_err": 1.3444748127002575e-06,
+   "torch_err": 1.524679223410809e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.out",
+   "plumb_err": 3.851086773205665e-08,
+   "torch_err": 3.851086773205665e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.10.input_norm",
+   "plumb_err": 6.459044554876882e-08,
+   "torch_err": 1.5920180240893722e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.10.q_proj",
+   "plumb_err": 3.070065740391641e-07,
+   "torch_err": 2.1061531110295455e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.k_proj",
+   "plumb_err": 5.535834279928712e-07,
+   "torch_err": 1.3148384013260655e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.v_proj",
+   "plumb_err": 5.413436678544252e-07,
+   "torch_err": 5.69430296610014e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.10.attn_context",
+   "plumb_err": 3.160135891331727e-06,
+   "torch_err": 9.715611359010541e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.attn",
+   "plumb_err": 1.6927514682477491e-06,
+   "torch_err": 1.4588518507993524e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.post_norm",
+   "plumb_err": 1.7852260797440894e-07,
+   "torch_err": 4.444616917137113e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.10.mlp",
+   "plumb_err": 1.8602079059254955e-06,
+   "torch_err": 3.5186329282111967e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.out",
+   "plumb_err": 4.1645822666899834e-08,
+   "torch_err": 4.1645822666899834e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.11.input_norm",
+   "plumb_err": 1.4258949478107544e-07,
+   "torch_err": 3.080330549277588e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.11.q_proj",
+   "plumb_err": 2.9548173506781805e-07,
+   "torch_err": 1.8404480928255286e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.k_proj",
+   "plumb_err": 8.802927295705941e-07,
+   "torch_err": 9.447884680998327e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.11.v_proj",
+   "plumb_err": 8.223552605211356e-07,
+   "torch_err": 8.391455518114514e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.11.attn_context",
+   "plumb_err": 1.9101291542582517e-06,
+   "torch_err": 1.0896385398831367e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.11.attn",
+   "plumb_err": 1.0407245120137042e-06,
+   "torch_err": 2.6160652069338128e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.post_norm",
+   "plumb_err": 1.6877367374023642e-07,
+   "torch_err": 4.9664269300328e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.11.mlp",
+   "plumb_err": 1.8548480998272766e-06,
+   "torch_err": 3.157964550435771e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.out",
+   "plumb_err": 8.466144278568118e-09,
+   "torch_err": 8.466144278568118e-09,
+   "ok": true
+  },
+  {
+   "name": "layers.12.input_norm",
+   "plumb_err": 8.13005211268427e-08,
+   "torch_err": 1.6336086020814186e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.12.q_proj",
+   "plumb_err": 2.1834954426517794e-07,
+   "torch_err": 1.6697186863376922e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.k_proj",
+   "plumb_err": 6.416075353492596e-07,
+   "torch_err": 1.2489111869568177e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.v_proj",
+   "plumb_err": 1.0770168739524216e-06,
+   "torch_err": 8.774311980743503e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.12.attn_context",
+   "plumb_err": 1.5023301184383444e-06,
+   "torch_err": 3.7354071335402565e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.attn",
+   "plumb_err": 9.040706990325574e-07,
+   "torch_err": 2.1905108740729603e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.post_norm",
+   "plumb_err": 1.8987190848282223e-07,
+   "torch_err": 3.639442566977308e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.12.mlp",
+   "plumb_err": 2.9812493671774347e-06,
+   "torch_err": 3.531530420378313e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.out",
+   "plumb_err": 3.2118209417362965e-08,
+   "torch_err": 3.2118209417362965e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.13.input_norm",
+   "plumb_err": 9.935910890776768e-08,
+   "torch_err": 2.1678351034422036e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.13.q_proj",
+   "plumb_err": 3.155572603564479e-07,
+   "torch_err": 2.4482841212964232e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.k_proj",
+   "plumb_err": 8.330576696281186e-07,
+   "torch_err": 1.163285394002846e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.v_proj",
+   "plumb_err": 1.1664932566490412e-06,
+   "torch_err": 1.2426372199520218e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.attn_context",
+   "plumb_err": 2.025274753672056e-06,
+   "torch_err": 3.6296586798337115e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.attn",
+   "plumb_err": 8.777055655823508e-07,
+   "torch_err": 1.658760211550301e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.post_norm",
+   "plumb_err": 2.0469679388312932e-07,
+   "torch_err": 3.1764041219822216e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.13.mlp",
+   "plumb_err": 1.863924158778006e-06,
+   "torch_err": 1.6578709667528844e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.out",
+   "plumb_err": 8.255331690654696e-08,
+   "torch_err": 8.255331690654696e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.14.input_norm",
+   "plumb_err": 2.2119105632865517e-07,
+   "torch_err": 2.4168603182763894e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.14.q_proj",
+   "plumb_err": 3.0544626691702374e-07,
+   "torch_err": 1.913125012667082e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.k_proj",
+   "plumb_err": 5.502843123121651e-07,
+   "torch_err": 1.1297867919993354e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.v_proj",
+   "plumb_err": 1.094975154534139e-06,
+   "torch_err": 8.990166498050902e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.14.attn_context",
+   "plumb_err": 1.3725790811274565e-06,
+   "torch_err": 3.826877023278452e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.attn",
+   "plumb_err": 1.0839292506953003e-06,
+   "torch_err": 2.6538289861274457e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.post_norm",
+   "plumb_err": 1.9235694096911176e-07,
+   "torch_err": 3.3515406070750983e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.14.mlp",
+   "plumb_err": 1.494271059000304e-06,
+   "torch_err": 1.8638481267045873e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.out",
+   "plumb_err": 1.1309768911341454e-08,
+   "torch_err": 1.1309768911341454e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.15.input_norm",
+   "plumb_err": 4.329043610546153e-08,
+   "torch_err": 2.3448986223791663e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.15.q_proj",
+   "plumb_err": 2.9334528066280015e-07,
+   "torch_err": 2.1137563534873323e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.k_proj",
+   "plumb_err": 7.284828183413889e-07,
+   "torch_err": 1.3283819617742291e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.v_proj",
+   "plumb_err": 9.110384911540625e-07,
+   "torch_err": 7.78711196812454e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.15.attn_context",
+   "plumb_err": 2.770311212712965e-06,
+   "torch_err": 6.563200966189369e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.attn",
+   "plumb_err": 1.4846894368172343e-06,
+   "torch_err": 4.607836900574608e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.post_norm",
+   "plumb_err": 2.0748867524012455e-07,
+   "torch_err": 6.621414190149065e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.15.mlp",
+   "plumb_err": 2.2683907663620743e-06,
+   "torch_err": 2.1582407855219357e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.out",
+   "plumb_err": 1.5518218226712756e-08,
+   "torch_err": 1.5518218226712756e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.16.input_norm",
+   "plumb_err": 1.0353480670706225e-07,
+   "torch_err": 4.54636236093742e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.16.q_proj",
+   "plumb_err": 5.038708112187171e-07,
+   "torch_err": 1.7893512198131005e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.k_proj",
+   "plumb_err": 8.918325655455724e-07,
+   "torch_err": 9.654376527138107e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.16.v_proj",
+   "plumb_err": 1.021101848680997e-06,
+   "torch_err": 1.134106416958607e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.attn_context",
+   "plumb_err": 3.1291645698422436e-06,
+   "torch_err": 4.350887898861613e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.attn",
+   "plumb_err": 2.8273052704659345e-06,
+   "torch_err": 2.779265258059086e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.post_norm",
+   "plumb_err": 3.277370957768626e-07,
+   "torch_err": 2.653109822955554e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.16.mlp",
+   "plumb_err": 2.7697520574602813e-06,
+   "torch_err": 2.7697520574602813e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.out",
+   "plumb_err": 9.697266786610288e-09,
+   "torch_err": 1.0844357353525733e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.17.input_norm",
+   "plumb_err": 1.7175692477066396e-07,
+   "torch_err": 3.233071525094851e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.17.q_proj",
+   "plumb_err": 3.485966044147723e-07,
+   "torch_err": 1.9364294734712564e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.k_proj",
+   "plumb_err": 5.117189670142983e-07,
+   "torch_err": 1.3883441025728215e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.v_proj",
+   "plumb_err": 8.339815709905746e-07,
+   "torch_err": 1.8699698430488891e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.attn_context",
+   "plumb_err": 2.249528847345193e-06,
+   "torch_err": 2.9174761834618287e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.attn",
+   "plumb_err": 1.2342374618268702e-06,
+   "torch_err": 1.535308896322385e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.post_norm",
+   "plumb_err": 2.8787206311507034e-07,
+   "torch_err": 2.998828759772065e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.17.mlp",
+   "plumb_err": 1.8033842562958926e-06,
+   "torch_err": 1.9081295730055286e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.out",
+   "plumb_err": 6.424157235211581e-08,
+   "torch_err": 6.424157235211581e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.18.input_norm",
+   "plumb_err": 9.753805905025246e-08,
+   "torch_err": 2.827190117398622e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.18.q_proj",
+   "plumb_err": 2.3967461603391185e-07,
+   "torch_err": 1.9623894108455777e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.k_proj",
+   "plumb_err": 5.80031501761982e-07,
+   "torch_err": 1.0508595187715465e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.v_proj",
+   "plumb_err": 9.821598313354322e-07,
+   "torch_err": 1.0188411800344672e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.attn_context",
+   "plumb_err": 2.487670824898255e-06,
+   "torch_err": 7.740426429366194e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.attn",
+   "plumb_err": 1.90504370900718e-06,
+   "torch_err": 3.6408273468106557e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.post_norm",
+   "plumb_err": 2.3741023889820758e-07,
+   "torch_err": 3.162581649556415e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.18.mlp",
+   "plumb_err": 1.9966935013941214e-06,
+   "torch_err": 1.7135500031348023e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.out",
+   "plumb_err": 7.189376802248775e-09,
+   "torch_err": 6.26832455842123e-09,
+   "ok": true
+  },
+  {
+   "name": "layers.19.input_norm",
+   "plumb_err": 2.1641899455448424e-07,
+   "torch_err": 3.0374595726945155e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.19.q_proj",
+   "plumb_err": 2.7933142121819317e-07,
+   "torch_err": 2.2665823432507726e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.k_proj",
+   "plumb_err": 7.033029279813059e-07,
+   "torch_err": 1.1449915264441655e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.v_proj",
+   "plumb_err": 8.067626454265869e-07,
+   "torch_err": 6.387829882090661e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.19.attn_context",
+   "plumb_err": 1.3865782724443494e-06,
+   "torch_err": 6.321382178159905e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.attn",
+   "plumb_err": 2.3318307279657857e-06,
+   "torch_err": 4.3094393545716016e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.post_norm",
+   "plumb_err": 1.4438906847902158e-07,
+   "torch_err": 2.4353179291853407e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.19.mlp",
+   "plumb_err": 1.917129668642847e-06,
+   "torch_err": 1.4181175956480655e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.out",
+   "plumb_err": 2.2218091869371254e-08,
+   "torch_err": 2.2218091869371254e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.20.input_norm",
+   "plumb_err": 1.2527921272356034e-07,
+   "torch_err": 2.8092914368313528e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.20.q_proj",
+   "plumb_err": 4.5060421772519014e-07,
+   "torch_err": 1.65952093951213e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.k_proj",
+   "plumb_err": 5.866333149101123e-07,
+   "torch_err": 1.728780423071449e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.v_proj",
+   "plumb_err": 8.337609411636453e-07,
+   "torch_err": 1.9796662482616343e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.attn_context",
+   "plumb_err": 9.50183552086193e-07,
+   "torch_err": 1.6449798134543297e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.attn",
+   "plumb_err": 7.804376524723386e-07,
+   "torch_err": 1.6368744113634423e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.post_norm",
+   "plumb_err": 1.3164103547442903e-07,
+   "torch_err": 1.9746155321164356e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.20.mlp",
+   "plumb_err": 1.4266052640890916e-06,
+   "torch_err": 1.6047520611190443e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.out",
+   "plumb_err": 1.8450736340460876e-08,
+   "torch_err": 1.8450736340460876e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.21.input_norm",
+   "plumb_err": 8.914662244212388e-08,
+   "torch_err": 4.401381359067204e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.21.q_proj",
+   "plumb_err": 1.1583895340861082e-06,
+   "torch_err": 1.965849113505209e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.k_proj",
+   "plumb_err": 6.847554568581269e-07,
+   "torch_err": 1.1307219128429326e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.v_proj",
+   "plumb_err": 6.6802740155102e-07,
+   "torch_err": 1.572122455128751e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.attn_context",
+   "plumb_err": 1.0467209647791728e-06,
+   "torch_err": 1.7827295897028785e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.attn",
+   "plumb_err": 7.7947926328694e-07,
+   "torch_err": 1.1108316023387874e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.post_norm",
+   "plumb_err": 7.148989642995956e-08,
+   "torch_err": 4.7350450882181005e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.21.mlp",
+   "plumb_err": 1.2468926786077042e-06,
+   "torch_err": 1.4733878499388596e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.out",
+   "plumb_err": 2.9699234043481262e-05,
+   "torch_err": 3.528512203934584e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.22.input_norm",
+   "plumb_err": 1.4065227761653769e-07,
+   "torch_err": 4.082424384334881e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.22.q_proj",
+   "plumb_err": 6.920096242655148e-07,
+   "torch_err": 1.9646610215851638e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.22.k_proj",
+   "plumb_err": 8.223563710353396e-07,
+   "torch_err": 1.4775729313589846e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.22.v_proj",
+   "plumb_err": 7.097326035851444e-07,
+   "torch_err": 7.097326035851444e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.22.attn_context",
+   "plumb_err": 1.4661253092595815e-06,
+   "torch_err": 2.3397002209488677e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.22.attn",
+   "plumb_err": 9.761764147121659e-07,
+   "torch_err": 1.7674746663812424e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.22.post_norm",
+   "plumb_err": 2.2735095354197072e-07,
+   "torch_err": 1.5134890567203238e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.22.mlp",
+   "plumb_err": 1.0918166679945256e-06,
+   "torch_err": 1.2715430528348432e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.22.out",
+   "plumb_err": 3.1764596943732515e-07,
+   "torch_err": 3.1617292449924617e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.23.input_norm",
+   "plumb_err": 1.5363433456575928e-07,
+   "torch_err": 2.574641321019592e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.23.q_proj",
+   "plumb_err": 3.8918563663629385e-07,
+   "torch_err": 1.7439509581379174e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.23.k_proj",
+   "plumb_err": 5.968751217293799e-07,
+   "torch_err": 1.3673028000743526e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.23.v_proj",
+   "plumb_err": 8.15313267759046e-07,
+   "torch_err": 8.898556941989003e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.23.attn_context",
+   "plumb_err": 1.7142210557309093e-06,
+   "torch_err": 2.9438253829360977e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.23.attn",
+   "plumb_err": 8.066092476455005e-07,
+   "torch_err": 8.765675499738498e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.23.post_norm",
+   "plumb_err": 2.883088861981555e-07,
+   "torch_err": 2.9826507827990116e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.23.mlp",
+   "plumb_err": 1.7333428462387398e-06,
+   "torch_err": 2.0739229642708333e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.23.out",
+   "plumb_err": 2.6249516665355074e-06,
+   "torch_err": 3.2124157458813596e-06,
+   "ok": true
+  },
+  {
+   "name": "final_norm",
+   "plumb_err": 1.3442778818327338e-07,
+   "torch_err": 3.446136095376288e-08,
+   "ok": true
+  },
+  {
+   "name": "logits",
+   "plumb_err": 1.5044792016362198e-06,
+   "torch_err": 1.5044792016362198e-06,
+   "ok": true
+  }
+ ],
+ "end_to_end": [
+  {
+   "name": "embed",
+   "plumb_err": 0.0,
+   "torch_err": 0.0,
+   "ok": true
+  },
+  {
+   "name": "layers.0.input_norm",
+   "plumb_err": 1.693457579859364e-07,
+   "torch_err": 3.9247514726354356e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.0.q_proj",
+   "plumb_err": 1.0227207909498159e-07,
+   "torch_err": 2.267315663780468e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.0.k_proj",
+   "plumb_err": 5.805141756235047e-08,
+   "torch_err": 2.3373045543405566e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.0.v_proj",
+   "plumb_err": 6.02459163090615e-07,
+   "torch_err": 6.017658479733118e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.0.attn_context",
+   "plumb_err": 8.012266797691679e-06,
+   "torch_err": 3.6910368689456403e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.0.attn",
+   "plumb_err": 1.4234751104569577e-06,
+   "torch_err": 4.4485039809189015e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.0.post_norm",
+   "plumb_err": 1.3491639545798909e-06,
+   "torch_err": 6.1595612570521245e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.0.mlp",
+   "plumb_err": 2.074056520883966e-06,
+   "torch_err": 5.985742429593941e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.0.out",
+   "plumb_err": 2.07203468600666e-06,
+   "torch_err": 6.080622914033472e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.input_norm",
+   "plumb_err": 3.239558036548137e-06,
+   "torch_err": 8.266125348262016e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.q_proj",
+   "plumb_err": 2.2330706592333714e-06,
+   "torch_err": 6.488458472394239e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.k_proj",
+   "plumb_err": 1.1525960090221246e-07,
+   "torch_err": 1.9379687045864012e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.v_proj",
+   "plumb_err": 1.1593560383014364e-06,
+   "torch_err": 2.709520246791757e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.attn_context",
+   "plumb_err": 2.480455797604621e-06,
+   "torch_err": 7.4992556884323965e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.attn",
+   "plumb_err": 1.4113414626294132e-06,
+   "torch_err": 4.804443492535265e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.post_norm",
+   "plumb_err": 1.0194367446387793e-06,
+   "torch_err": 4.292784416877359e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.mlp",
+   "plumb_err": 2.052859444936129e-06,
+   "torch_err": 6.169642669977564e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.1.out",
+   "plumb_err": 1.5529577060366241e-06,
+   "torch_err": 3.5320671551874763e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.input_norm",
+   "plumb_err": 1.1019965710626679e-06,
+   "torch_err": 2.2896973590276003e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.q_proj",
+   "plumb_err": 1.3636285403473368e-06,
+   "torch_err": 4.418489014710811e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.k_proj",
+   "plumb_err": 1.8075579632503625e-07,
+   "torch_err": 1.5737238859385864e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.v_proj",
+   "plumb_err": 2.296678169022352e-06,
+   "torch_err": 4.697623424144987e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.attn_context",
+   "plumb_err": 3.5642810810429007e-06,
+   "torch_err": 9.29641731644205e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.attn",
+   "plumb_err": 2.4157656560780496e-06,
+   "torch_err": 9.604719936534941e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.post_norm",
+   "plumb_err": 1.265430398074677e-06,
+   "torch_err": 1.3187806441473518e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.mlp",
+   "plumb_err": 4.943304848038067e-06,
+   "torch_err": 4.387960618180168e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.2.out",
+   "plumb_err": 4.961150641556663e-06,
+   "torch_err": 4.407802866335336e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.input_norm",
+   "plumb_err": 7.897204708331674e-07,
+   "torch_err": 2.522698669870352e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.q_proj",
+   "plumb_err": 1.027646786721144e-06,
+   "torch_err": 2.962861052482903e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.k_proj",
+   "plumb_err": 8.455311556173399e-07,
+   "torch_err": 2.9305735023014037e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.v_proj",
+   "plumb_err": 3.036489385709862e-06,
+   "torch_err": 6.5383498110164995e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.attn_context",
+   "plumb_err": 4.54812379714654e-06,
+   "torch_err": 1.0944513403505902e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.3.attn",
+   "plumb_err": 2.8235202619364265e-06,
+   "torch_err": 7.351436559784407e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.3.post_norm",
+   "plumb_err": 1.1656631800002495e-07,
+   "torch_err": 2.69579680333391e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.3.mlp",
+   "plumb_err": 2.4894424431395747e-07,
+   "torch_err": 6.872930304112143e-08,
+   "ok": true
+  },
+  {
+   "name": "layers.3.out",
+   "plumb_err": 2.482585089846474e-06,
+   "torch_err": 2.0322417117158043e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.input_norm",
+   "plumb_err": 8.277200517201592e-07,
+   "torch_err": 2.023766306308296e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.q_proj",
+   "plumb_err": 6.22041623092598e-07,
+   "torch_err": 2.6108458014397254e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.k_proj",
+   "plumb_err": 6.474494753416227e-07,
+   "torch_err": 2.261643532630758e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.v_proj",
+   "plumb_err": 3.380659674105614e-06,
+   "torch_err": 1.2763495574480867e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.4.attn_context",
+   "plumb_err": 7.667813988656682e-06,
+   "torch_err": 1.5393938012380602e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.4.attn",
+   "plumb_err": 2.219193000096633e-06,
+   "torch_err": 6.903190352539159e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.post_norm",
+   "plumb_err": 5.428763042199536e-07,
+   "torch_err": 1.2608191686611195e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.mlp",
+   "plumb_err": 1.5775152684252983e-06,
+   "torch_err": 3.2900839044521654e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.4.out",
+   "plumb_err": 2.4997182037548987e-06,
+   "torch_err": 2.0498375231869123e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.input_norm",
+   "plumb_err": 9.938240600818009e-07,
+   "torch_err": 1.9254151910718707e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.q_proj",
+   "plumb_err": 7.567590582417771e-07,
+   "torch_err": 2.5945999532743233e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.k_proj",
+   "plumb_err": 1.3918246354669937e-06,
+   "torch_err": 2.577691131145884e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.v_proj",
+   "plumb_err": 2.519530162001554e-06,
+   "torch_err": 6.515250180842555e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.attn_context",
+   "plumb_err": 3.6229349818091907e-06,
+   "torch_err": 7.501561113338329e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.attn",
+   "plumb_err": 2.5975786431801707e-06,
+   "torch_err": 3.5441714367679883e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.post_norm",
+   "plumb_err": 4.2625690888383797e-07,
+   "torch_err": 1.0549361214649145e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.5.mlp",
+   "plumb_err": 1.2304054684835733e-06,
+   "torch_err": 8.663333860843076e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.5.out",
+   "plumb_err": 2.5053369094522367e-06,
+   "torch_err": 2.0624373335037895e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.input_norm",
+   "plumb_err": 5.950195196964827e-07,
+   "torch_err": 1.151816194578238e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.q_proj",
+   "plumb_err": 1.1601052503253554e-06,
+   "torch_err": 2.801813116005985e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.k_proj",
+   "plumb_err": 1.3567291685348539e-06,
+   "torch_err": 3.0525116238091095e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.v_proj",
+   "plumb_err": 2.4940827123462314e-06,
+   "torch_err": 5.219055108148669e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.attn_context",
+   "plumb_err": 6.839026807177346e-06,
+   "torch_err": 1.3225279040103789e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.6.attn",
+   "plumb_err": 4.7234815715101975e-06,
+   "torch_err": 4.537518111903495e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.post_norm",
+   "plumb_err": 4.011335167925653e-07,
+   "torch_err": 9.886846025688417e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.6.mlp",
+   "plumb_err": 6.1372952694088545e-06,
+   "torch_err": 7.019732287684288e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.6.out",
+   "plumb_err": 2.5303836852248415e-06,
+   "torch_err": 2.087628391891929e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.7.input_norm",
+   "plumb_err": 1.1450752735352078e-06,
+   "torch_err": 1.7380766481659377e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.7.q_proj",
+   "plumb_err": 5.160646401834782e-07,
+   "torch_err": 1.856488040753434e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.7.k_proj",
+   "plumb_err": 1.032895193841749e-06,
+   "torch_err": 1.942419032677523e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.7.v_proj",
+   "plumb_err": 1.8631066689381193e-06,
+   "torch_err": 3.5409218671427696e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.7.attn_context",
+   "plumb_err": 2.828869513198562e-06,
+   "torch_err": 8.378437455349465e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.7.attn",
+   "plumb_err": 5.321219314773271e-06,
+   "torch_err": 1.3013720363546226e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.7.post_norm",
+   "plumb_err": 4.4962823765178984e-07,
+   "torch_err": 9.961026564308331e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.7.mlp",
+   "plumb_err": 2.623570651484621e-06,
+   "torch_err": 4.777731889673914e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.7.out",
+   "plumb_err": 2.5701894244744695e-06,
+   "torch_err": 2.1275429823846447e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.input_norm",
+   "plumb_err": 1.1574476669442732e-06,
+   "torch_err": 2.7654601089363587e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.q_proj",
+   "plumb_err": 3.2211371499932333e-06,
+   "torch_err": 8.513736780023767e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.k_proj",
+   "plumb_err": 9.447745046342762e-08,
+   "torch_err": 1.4406569550569264e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.v_proj",
+   "plumb_err": 2.2210325073354575e-06,
+   "torch_err": 5.606964624241035e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.attn_context",
+   "plumb_err": 4.674312418548738e-06,
+   "torch_err": 6.90472577544914e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.attn",
+   "plumb_err": 3.826002387363763e-06,
+   "torch_err": 8.655424724670414e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.post_norm",
+   "plumb_err": 4.487338253269825e-07,
+   "torch_err": 1.016294951133686e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.mlp",
+   "plumb_err": 4.823815468280529e-06,
+   "torch_err": 8.774222271149033e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.8.out",
+   "plumb_err": 2.542817280112192e-06,
+   "torch_err": 2.10034144406886e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.input_norm",
+   "plumb_err": 1.3995953798497767e-06,
+   "torch_err": 2.7912264512438023e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.q_proj",
+   "plumb_err": 7.195431308668092e-07,
+   "torch_err": 3.183713709788044e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.k_proj",
+   "plumb_err": 1.7401394510711998e-06,
+   "torch_err": 3.3924794827896215e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.v_proj",
+   "plumb_err": 2.3102503830083977e-06,
+   "torch_err": 5.588215764233291e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.attn_context",
+   "plumb_err": 3.4368729350836024e-06,
+   "torch_err": 8.754069576389409e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.attn",
+   "plumb_err": 1.8218019443710309e-06,
+   "torch_err": 1.0536524746481982e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.9.post_norm",
+   "plumb_err": 4.163458943614647e-07,
+   "torch_err": 1.0240241076943054e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.mlp",
+   "plumb_err": 2.2135371739650574e-06,
+   "torch_err": 2.2622740124397262e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.9.out",
+   "plumb_err": 2.5451264016090382e-06,
+   "torch_err": 2.1027824838660413e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.input_norm",
+   "plumb_err": 8.855849011813398e-07,
+   "torch_err": 1.6945894710699877e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.q_proj",
+   "plumb_err": 6.034162901128448e-07,
+   "torch_err": 1.9165547713633233e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.k_proj",
+   "plumb_err": 1.3344485304750808e-06,
+   "torch_err": 2.925669871143541e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.v_proj",
+   "plumb_err": 2.606724374631226e-06,
+   "torch_err": 5.067855786287995e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.attn_context",
+   "plumb_err": 3.2556013336584913e-06,
+   "torch_err": 8.987225195935117e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.attn",
+   "plumb_err": 1.756655258739038e-06,
+   "torch_err": 2.670185864433986e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.post_norm",
+   "plumb_err": 5.181680979119425e-07,
+   "torch_err": 1.4161579448250819e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.mlp",
+   "plumb_err": 2.6454298598420656e-06,
+   "torch_err": 6.127768978536736e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.10.out",
+   "plumb_err": 2.5366837248727997e-06,
+   "torch_err": 2.0946843738659938e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.input_norm",
+   "plumb_err": 1.7070993173093213e-06,
+   "torch_err": 4.041940190910938e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.q_proj",
+   "plumb_err": 5.551470532189426e-07,
+   "torch_err": 2.0845152055168473e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.k_proj",
+   "plumb_err": 3.2917097954811903e-06,
+   "torch_err": 4.557028780728961e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.v_proj",
+   "plumb_err": 1.7140214647653758e-06,
+   "torch_err": 4.751289412767299e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.attn_context",
+   "plumb_err": 3.5993181571479624e-06,
+   "torch_err": 9.348816601848434e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.attn",
+   "plumb_err": 2.0840413468588365e-06,
+   "torch_err": 4.195897614488753e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.post_norm",
+   "plumb_err": 4.820588595588279e-07,
+   "torch_err": 1.169442545899927e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.mlp",
+   "plumb_err": 4.124117469053395e-06,
+   "torch_err": 5.628153856094261e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.11.out",
+   "plumb_err": 2.511651653061613e-06,
+   "torch_err": 2.069913033864605e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.input_norm",
+   "plumb_err": 1.163767304640214e-06,
+   "torch_err": 1.5519281719773478e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.q_proj",
+   "plumb_err": 7.198699316596132e-07,
+   "torch_err": 1.7152440025876442e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.k_proj",
+   "plumb_err": 1.3752663121675276e-06,
+   "torch_err": 3.0008893916383987e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.v_proj",
+   "plumb_err": 8.691238485849999e-06,
+   "torch_err": 1.6273653474729174e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.12.attn_context",
+   "plumb_err": 8.93454105848527e-06,
+   "torch_err": 1.6151935743770862e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.12.attn",
+   "plumb_err": 3.2859837562063884e-06,
+   "torch_err": 3.894716126079367e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.post_norm",
+   "plumb_err": 5.630065892179743e-07,
+   "torch_err": 1.0606840756176346e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.mlp",
+   "plumb_err": 2.933218604997249e-06,
+   "torch_err": 5.770187379689454e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.12.out",
+   "plumb_err": 2.5338463216162686e-06,
+   "torch_err": 2.092364890051756e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.input_norm",
+   "plumb_err": 1.0405608496522577e-06,
+   "torch_err": 1.8315948462520536e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.q_proj",
+   "plumb_err": 1.1444294910227004e-06,
+   "torch_err": 2.3471667991044554e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.k_proj",
+   "plumb_err": 1.4225372221870938e-06,
+   "torch_err": 2.8690014396636103e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.v_proj",
+   "plumb_err": 3.4528916015503e-06,
+   "torch_err": 6.114157120210309e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.attn_context",
+   "plumb_err": 3.087664977976144e-06,
+   "torch_err": 5.685507658629555e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.attn",
+   "plumb_err": 2.2582193945203727e-06,
+   "torch_err": 5.131664489566601e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.post_norm",
+   "plumb_err": 6.285056488242562e-07,
+   "torch_err": 1.131616492311127e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.mlp",
+   "plumb_err": 2.9168567964278986e-06,
+   "torch_err": 3.714083945137942e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.13.out",
+   "plumb_err": 2.583464700930121e-06,
+   "torch_err": 2.1421273978671377e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.input_norm",
+   "plumb_err": 7.579273958114757e-07,
+   "torch_err": 1.664830061641508e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.q_proj",
+   "plumb_err": 7.875227896825753e-07,
+   "torch_err": 1.9455818081634707e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.k_proj",
+   "plumb_err": 1.4426590932043432e-06,
+   "torch_err": 2.504714282153349e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.v_proj",
+   "plumb_err": 2.864683735303643e-06,
+   "torch_err": 5.7967780551202506e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.attn_context",
+   "plumb_err": 2.972704180898626e-06,
+   "torch_err": 6.210571821634944e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.attn",
+   "plumb_err": 3.0401310317608075e-06,
+   "torch_err": 5.478929445475538e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.post_norm",
+   "plumb_err": 6.874184430614908e-07,
+   "torch_err": 1.2715040684757074e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.mlp",
+   "plumb_err": 3.0832516196073456e-06,
+   "torch_err": 4.047131514122769e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.14.out",
+   "plumb_err": 2.561361363091026e-06,
+   "torch_err": 2.1203320261763342e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.input_norm",
+   "plumb_err": 8.2432205417483e-07,
+   "torch_err": 1.5397866992261347e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.q_proj",
+   "plumb_err": 6.496157580577379e-07,
+   "torch_err": 2.201138379932103e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.k_proj",
+   "plumb_err": 1.6191749489115045e-06,
+   "torch_err": 3.4177983334632172e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.v_proj",
+   "plumb_err": 2.2275022623965345e-06,
+   "torch_err": 5.360093942674564e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.attn_context",
+   "plumb_err": 5.237387630610172e-06,
+   "torch_err": 6.820076022914978e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.attn",
+   "plumb_err": 3.954502175568111e-06,
+   "torch_err": 4.540713393695506e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.post_norm",
+   "plumb_err": 6.250488723001262e-07,
+   "torch_err": 1.1123459270134479e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.mlp",
+   "plumb_err": 3.4683138202174923e-06,
+   "torch_err": 5.701650308455815e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.15.out",
+   "plumb_err": 2.5541421142904496e-06,
+   "torch_err": 2.1136289144303648e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.input_norm",
+   "plumb_err": 1.0367807442852036e-06,
+   "torch_err": 2.423707799814033e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.q_proj",
+   "plumb_err": 1.3120488292208834e-06,
+   "torch_err": 3.1508384669868086e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.k_proj",
+   "plumb_err": 2.645088431856147e-06,
+   "torch_err": 4.327798485504069e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.v_proj",
+   "plumb_err": 2.6724705372966458e-06,
+   "torch_err": 4.250650046653893e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.attn_context",
+   "plumb_err": 5.639711171212611e-06,
+   "torch_err": 1.0814942167539897e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.16.attn",
+   "plumb_err": 3.8671957682101894e-06,
+   "torch_err": 7.707161145937525e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.post_norm",
+   "plumb_err": 9.137891438901687e-07,
+   "torch_err": 1.3184825692172635e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.mlp",
+   "plumb_err": 1.9974710238174515e-06,
+   "torch_err": 3.881329837302682e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.16.out",
+   "plumb_err": 2.5756148537765424e-06,
+   "torch_err": 2.1351320760810115e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.input_norm",
+   "plumb_err": 1.2526889241178057e-06,
+   "torch_err": 1.684228197604099e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.q_proj",
+   "plumb_err": 7.510716398198966e-07,
+   "torch_err": 3.0653608725381597e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.k_proj",
+   "plumb_err": 9.692944519736683e-07,
+   "torch_err": 2.1118468640131705e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.v_proj",
+   "plumb_err": 1.6030063657447648e-06,
+   "torch_err": 3.891083984000722e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.attn_context",
+   "plumb_err": 2.2136438424084912e-06,
+   "torch_err": 4.092273919701347e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.attn",
+   "plumb_err": 1.1283824710017238e-06,
+   "torch_err": 2.568808248589522e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.post_norm",
+   "plumb_err": 5.877549390922769e-07,
+   "torch_err": 1.0718681865516044e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.mlp",
+   "plumb_err": 2.274347310059973e-06,
+   "torch_err": 5.271992454690966e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.17.out",
+   "plumb_err": 2.633147119459604e-06,
+   "torch_err": 2.1927633113840346e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.input_norm",
+   "plumb_err": 1.1824722666019737e-06,
+   "torch_err": 1.9833916669433584e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.q_proj",
+   "plumb_err": 7.26216029898407e-07,
+   "torch_err": 2.2307349622879417e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.k_proj",
+   "plumb_err": 1.5432046169534998e-06,
+   "torch_err": 2.476246866755242e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.v_proj",
+   "plumb_err": 2.266499394632074e-06,
+   "torch_err": 4.158113407447899e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.attn_context",
+   "plumb_err": 3.473014430479237e-06,
+   "torch_err": 8.062896450294593e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.attn",
+   "plumb_err": 3.6561850619073363e-06,
+   "torch_err": 4.2713540803778925e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.post_norm",
+   "plumb_err": 7.113642559687169e-07,
+   "torch_err": 1.0033615205989941e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.mlp",
+   "plumb_err": 3.311220708467595e-06,
+   "torch_err": 3.820628558145946e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.18.out",
+   "plumb_err": 2.638789448026598e-06,
+   "torch_err": 2.1982425080401896e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.input_norm",
+   "plumb_err": 1.5996496077760727e-06,
+   "torch_err": 2.29102761285775e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.q_proj",
+   "plumb_err": 1.078744214314083e-06,
+   "torch_err": 2.2624712242865883e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.k_proj",
+   "plumb_err": 1.0734094397391762e-06,
+   "torch_err": 1.8454988089164567e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.v_proj",
+   "plumb_err": 1.729601073069545e-06,
+   "torch_err": 4.341599056366383e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.attn_context",
+   "plumb_err": 1.999846910287743e-06,
+   "torch_err": 4.305887729310218e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.attn",
+   "plumb_err": 3.5107559149836054e-06,
+   "torch_err": 5.242216162764053e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.post_norm",
+   "plumb_err": 7.492262263012824e-07,
+   "torch_err": 1.1324893758124182e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.mlp",
+   "plumb_err": 3.3464393153798657e-06,
+   "torch_err": 3.022499532967872e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.19.out",
+   "plumb_err": 2.6241596197598927e-06,
+   "torch_err": 2.183096667821682e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.input_norm",
+   "plumb_err": 1.3737055492127365e-06,
+   "torch_err": 2.364740048651689e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.q_proj",
+   "plumb_err": 9.85696091579781e-07,
+   "torch_err": 2.2326689532564254e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.k_proj",
+   "plumb_err": 1.3131814009820626e-06,
+   "torch_err": 2.081428431005387e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.v_proj",
+   "plumb_err": 1.6631988561705985e-06,
+   "torch_err": 3.1438976393845713e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.attn_context",
+   "plumb_err": 1.441200168235933e-06,
+   "torch_err": 2.0081710141386815e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.attn",
+   "plumb_err": 9.90701532615275e-07,
+   "torch_err": 2.1413346955946945e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.post_norm",
+   "plumb_err": 5.00495456619592e-07,
+   "torch_err": 8.595234015449536e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.20.mlp",
+   "plumb_err": 2.3173392492388546e-06,
+   "torch_err": 2.198574717885553e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.20.out",
+   "plumb_err": 2.670785219010845e-06,
+   "torch_err": 2.2287294718991143e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.input_norm",
+   "plumb_err": 1.2846065593752078e-06,
+   "torch_err": 2.6286211308147452e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.q_proj",
+   "plumb_err": 1.12456886573047e-06,
+   "torch_err": 2.4352900307853285e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.k_proj",
+   "plumb_err": 1.2649002206063779e-06,
+   "torch_err": 2.4849188775355255e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.v_proj",
+   "plumb_err": 1.312708460347156e-06,
+   "torch_err": 4.486509031633785e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.attn_context",
+   "plumb_err": 1.9147086342910484e-06,
+   "torch_err": 5.10780586361985e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.attn",
+   "plumb_err": 1.77717217415366e-06,
+   "torch_err": 3.0345842889620955e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.post_norm",
+   "plumb_err": 1.0560644755194767e-07,
+   "torch_err": 1.7367997413424987e-07,
+   "ok": true
+  },
+  {
+   "name": "layers.21.mlp",
+   "plumb_err": 2.3793685352634814e-06,
+   "torch_err": 2.303870144819763e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.21.out",
+   "plumb_err": 9.40198192757076e-06,
+   "torch_err": 3.3792698230047136e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.22.input_norm",
+   "plumb_err": 1.4529444065669349e-05,
+   "torch_err": 1.927526241245865e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.22.q_proj",
+   "plumb_err": 4.746273402640824e-06,
+   "torch_err": 4.347133451505863e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.22.k_proj",
+   "plumb_err": 1.1832220948852358e-05,
+   "torch_err": 1.5830544985988645e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.22.v_proj",
+   "plumb_err": 4.198640008765475e-06,
+   "torch_err": 2.8364106842392142e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.22.attn_context",
+   "plumb_err": 3.715716573205439e-05,
+   "torch_err": 4.3586222573346146e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.22.attn",
+   "plumb_err": 2.132398608633436e-05,
+   "torch_err": 2.4398388377927623e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.22.post_norm",
+   "plumb_err": 1.6746699083479445e-05,
+   "torch_err": 1.83715704517333e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.22.mlp",
+   "plumb_err": 8.10209934066603e-06,
+   "torch_err": 1.272821708933591e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.22.out",
+   "plumb_err": 6.589332078080081e-06,
+   "torch_err": 3.94504077567381e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.23.input_norm",
+   "plumb_err": 9.095289779805954e-06,
+   "torch_err": 1.0175794989938766e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.23.q_proj",
+   "plumb_err": 7.210585112780594e-06,
+   "torch_err": 7.108260424455761e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.23.k_proj",
+   "plumb_err": 6.865267850908668e-06,
+   "torch_err": 7.670522118799809e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.23.v_proj",
+   "plumb_err": 5.365461261459626e-06,
+   "torch_err": 5.654100756103054e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.23.attn_context",
+   "plumb_err": 2.0425394876939698e-05,
+   "torch_err": 1.9589358628699137e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.23.attn",
+   "plumb_err": 4.202065231785973e-06,
+   "torch_err": 3.444060338985999e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.23.post_norm",
+   "plumb_err": 1.803991891183566e-05,
+   "torch_err": 1.6819373899448135e-05,
+   "ok": true
+  },
+  {
+   "name": "layers.23.mlp",
+   "plumb_err": 3.541133473205658e-06,
+   "torch_err": 2.4750025078093733e-06,
+   "ok": true
+  },
+  {
+   "name": "layers.23.out",
+   "plumb_err": 5.551905157071103e-06,
+   "torch_err": 4.759127321449019e-06,
+   "ok": true
+  },
+  {
+   "name": "final_norm",
+   "plumb_err": 3.3484036045102572e-06,
+   "torch_err": 4.32183914986044e-06,
+   "ok": true
+  },
+  {
+   "name": "logits",
+   "plumb_err": 7.557941773628956e-06,
+   "torch_err": 6.609252415514516e-06,
+   "ok": true
+  }
+ ]
+}

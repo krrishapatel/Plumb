@@ -50,6 +50,81 @@ The goal is to show the engine is right in a way that holds up to questioning.
 - **Why a ratio and not a fixed tolerance?** A fixed number like 1e-4 is a guess, and it was wrong: it failed on a longer prompt where nothing was broken. The normal error depends on the layer and the input. Measuring PyTorch's own error at each checkpoint gives a fair bar that adjusts itself.
 - **Why the isolated mode?** Error builds up. In a normal run, layer 20 inherits everything layers 0 to 19 got slightly wrong. Feeding each layer the exact input means each check only measures that layer.
 
+## 5. The tokenizer (`src/tokenizer.rs`)
+
+The model reads token ids, so text has to become ids first. Qwen uses byte-level BPE, the same scheme as GPT-2.
+
+1. **Special tokens first.** Strings like `<|im_start|>` are pulled out whole and get their own ids. Everything between them is ordinary text.
+2. **NFC normalization.** Unicode can write "é" as one code point or as "e" plus an accent. NFC picks one form so the same text always gives the same ids.
+3. **Split into chunks.** A regular expression from `tokenizer.json` splits text into words, numbers (one digit at a time for Qwen), punctuation runs and whitespace. BPE never merges across chunk boundaries. The pattern uses a lookahead, which Rust's standard `regex` crate does not support, so this uses `fancy-regex`.
+4. **Bytes to symbols.** Each byte is mapped to a printable character with GPT-2's `bytes_to_unicode` table. That way any byte sequence, even broken UTF-8, can be tokenized.
+5. **Merge.** Start with one symbol per byte. Repeatedly find the adjacent pair with the best (lowest) merge rank and join it, until no pair is in the merge list. Then look up each final symbol's id.
+
+Decoding runs it backwards. One wrinkle: an emoji is 4 bytes and can be split across two tokens, so printing tokens one at a time can show half a character. `StreamDecoder` holds bytes back until they form complete UTF-8.
+
+The test compares against the Hugging Face tokenizer on 26 tricky strings (emoji, Chinese, code, long runs of spaces, special tokens): 10,759 tokens, all identical.
+
+## 6. Generating text (`src/sampler.rs`, `src/generate.rs`)
+
+Generation is a loop: run the model, pick the next token from the last position's logits, append it, repeat until an end token.
+
+**Picking a token** goes in this order: repetition penalty, then temperature, then top-k, then top-p, then a random draw.
+
+- **Repetition penalty** makes tokens that already appeared less likely: a positive logit is divided by 1.1, a negative one multiplied by 1.1.
+- **Temperature** divides all logits. Below 1 makes the top choices sharper, above 1 flatter. Temperature 0 means always take the top token (greedy).
+- **Top-k** keeps only the k most likely tokens. **Top-p** keeps the smallest set whose probabilities add up to p.
+- The random generator is SplitMix64 with a seed, so a run can be repeated exactly.
+
+**A finding worth knowing.** My first greedy output split from Hugging Face's at the very first generated token, even though the logits matched. The reason: Qwen ships a `generation_config.json` that sets `repetition_penalty: 1.1`, and `model.generate()` applies it even when you ask for greedy decoding. So "greedy" in Hugging Face is not plain argmax for this model. I added the penalty to plumb, and the harness now tests both 1.0 and 1.1 explicitly. Greedy output matches Hugging Face token for token on 5 prompts at both settings.
+
+## 7. The KV cache (`src/model.rs`)
+
+Without a cache, generating token 500 means running all 500 tokens through the model again. But the keys and values of old tokens never change: a token only attends to earlier tokens, so nothing after it affects it. So each layer keeps every key and value it has computed. A new token only computes its own q, k and v, appends k and v to the cache, and attends over the whole cache.
+
+That splits generation into two phases with very different costs:
+
+- **Prefill** runs the whole prompt at once. Every weight is read once and used for every prompt token, so this is limited by arithmetic.
+- **Decode** runs one token at a time. Every weight (about 1 GB in bf16) is read for just one token, about 2 flops per weight. So its speed is set by how fast memory can be read.
+
+Two other small things: during decode, logits are only computed for the last token (the 151936 x 896 output layer is the biggest single matmul), and the test `tests/kv_cache.rs` checks that cached decoding gives the same logits as recomputing from scratch.
+
+## 8. Quantization (`src/weights.rs`)
+
+Since decode is limited by reading weights, smaller weights mean faster decode. `Weight` holds one matrix in one of four formats:
+
+| format | bytes per weight | how a weight is stored |
+|---|---|---|
+| f32 | 4 | as is |
+| bf16 | 2 | top 16 bits of the f32. The file is already bf16, so this is exact |
+| int8 | about 1 | one scale per row: `w = q * scale`, q from -127 to 127, scale = max abs / 127 |
+| int4 | about 0.625 | groups of 32 weights, one f32 scale per group: `w = (nibble - 8) * scale` |
+
+The matmul never builds a full f32 copy. For one token, it widens each weight inside the dot product. For many tokens it widens one row into a small buffer and reuses it for every token.
+
+**Choosing the int4 scale.** The simple choice is scale = max abs / 7, which uses levels -7 to 7. That wastes one of the 16 levels (-8) and lets one large weight set the step size for the other 31. My first int4 used that and raised perplexity from 19.6 to 23.2. The quantizer now tries 41 candidate scales per group (both signs, since -8 only exists on one side), keeps the one with the least squared error, then refits the scale by least squares for the chosen integers. Same file format, same kernels. Perplexity dropped to 22.5.
+
+**int4 layout.** Byte i of a group holds weight i in its low 4 bits and weight i + 16 in its high 4 bits (llama.cpp's Q4_0 layout). Pairing neighbors (2i and 2i+1) is more obvious, but this way all the low nibbles unpack into one contiguous run of 16 weights. That made the CPU int4 matmul about 2 times faster.
+
+**The embedding table stays bf16.** It is also the output layer (tied embeddings), and the output layer is the most sensitive matrix in the model. MLX quantizes it by default; doing the same in MLX costs about 1 point of perplexity (23.3 vs 22.2).
+
+**Measuring accuracy.** `plumb eval` runs 4,088 tokens of WikiText-2 through an f32 copy and a quantized copy, and reports perplexity, KL divergence between their next-token distributions, and how often their top token agrees.
+
+## 9. The GPU (`src/metal.rs`, `src/kernels.metal`)
+
+Apple chips have unified memory: the CPU and GPU share the same RAM. Weights are copied once into Metal buffers at load time, and nothing moves between CPU and GPU after that, except the final logits.
+
+Kernels are written in Metal Shading Language and compiled when the program starts, with fast math turned off so `exp` and division behave like the CPU's. Each forward pass records all kernels for all 24 layers into one command buffer, then submits it once. The GPU runs them back to back with no CPU round trips.
+
+There are three matmul kernels, picked by how many tokens are in the batch:
+
+- **1 token (decode): `matvec_*`.** Limited by memory reads. Each simdgroup (32 threads that run in lockstep) handles 4 rows. Each thread loads 16 bytes at a time (8 bf16 weights, or 32 int4 weights), the widest single load, so as many bytes as possible are in flight. The 32 partial sums are added with `simd_sum`.
+- **2 to 15 tokens: `matmul_*`.** One simdgroup per row, each weight read once for up to 8 tokens.
+- **16 tokens or more (prefill): `matmul_tiled_*`.** Limited by arithmetic. A threadgroup computes a 32 x 32 tile of the output. It copies 32 x 32 blocks of x and W into threadgroup memory (fast on-chip memory shared by the group), then each simdgroup does 8 x 8 matrix multiplies with `simdgroup_multiply_accumulate`, Apple's equivalent of tensor cores. Each weight brought on chip is used 32 times.
+
+**Attention** uses the online softmax from FlashAttention. The usual way computes all scores, finds the max, then normalizes, which means storing all scores. The online way keeps a running max and a running sum, and when a new score raises the max, it rescales what it has so far. One pass, no stored score matrix.
+
+**Debugging the GPU** uses the same harness. In debug mode, `MetalEngine` ends the command buffer at every checkpoint, waits for it, and hands the buffer to the same `tap` callback the CPU uses. So the 219-checkpoint comparison against float64 runs on the GPU unchanged. Normal runs skip all of that.
+
 ## Questions you might get
 
 **How do you know your engine is correct?** It is checked against a float64 reference at 219 points per forward pass. At each point, it has to be within 4 times PyTorch float32's own error. Each layer is also tested on its own with exact inputs. I planted four common bugs and the harness caught each one at the exact step. Two of them still gave the right next token.
@@ -62,4 +137,14 @@ The goal is to show the engine is right in a way that holds up to questioning.
 
 **What is GQA for?** It shrinks the KV cache. Generating text is mostly limited by how fast you can read memory, so a 7 times smaller cache makes long contexts faster and cheaper.
 
-**What would make it faster?** Keeping weights in bf16 or int8 (less memory to read per token), a KV cache so each new token only processes itself, cache-blocked matmul, and moving the work to the GPU with Metal. Those are milestones 3 to 5.
+**Why is generation slower than prefill?** Prefill processes the whole prompt in one pass, so each weight read from memory is used for hundreds of tokens. Decode reads every weight to produce one token. For a 1 GB model that is 1 GB of reads per token, so decode speed is capped by memory bandwidth.
+
+**Why does int4 make decode faster but not always prefill?** Decode is limited by memory reads, and int4 reads about a third of the bytes of bf16. Prefill is limited by arithmetic, and int4 adds work: every weight has to be unpacked and scaled before it can be multiplied.
+
+**How did you check the GPU code?** The same way as the CPU: the float64 harness at all 219 checkpoints, plus Rust tests that compare GPU logits to CPU logits for every weight format and every kernel path, plus greedy generation matching Hugging Face token for token.
+
+**How does plumb compare to MLX?** See the benchmark table in the README. MLX is faster, mostly in decode, where its kernels get more of the memory bandwidth. Prefill is close. On accuracy, at the same settings (int4, groups of 32, bf16 output layer) plumb's int4 is a bit worse (22.5 vs 22.2 perplexity) because MLX stores an offset per group as well as a scale.
+
+**Why not quantize the KV cache or activations?** For a 0.5B model with short contexts, the weights are most of the memory reads. Quantizing the cache matters for long contexts and big batches, which this project does not target.
+
+**What would you do next?** Fuse more kernels (RMSNorm into the next matmul, the residual add into the previous one) to cut the number of kernel launches per token, store an offset per int4 group like MLX, and try speculative decoding.

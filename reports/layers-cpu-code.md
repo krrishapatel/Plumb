@@ -1,3 +1,4 @@
+plumb device: cpu, weights: bf16
 Prompt: `def fibonacci(n):
     if n < 2:
         return n

@@ -2,11 +2,16 @@
 
 A small LLM inference engine written from scratch in Rust, checked against PyTorch at every layer.
 
-It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) on the CPU. No ML framework is used for the math. Weight loading, matmul, RMSNorm, RoPE, attention, and the MLP are all in `src/`, in about 1,000 lines counting comments and unit tests.
+It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) on the CPU or on an Apple GPU with Metal. No ML framework is used: the tokenizer, sampling, KV cache, int8/int4 quantization, and every kernel are in `src/`, in about 3,700 lines of Rust and Metal counting comments and unit tests.
 
 The name comes from a plumb line, the weighted string builders use to check that a wall is truly vertical. The main idea of this project is checking: every one of the 219 intermediate tensors in a forward pass is compared against PyTorch, with a tolerance that is measured instead of guessed.
 
-**Status:** milestone 1 of 5 is done. One forward pass on CPU matches PyTorch layer by layer. See the [roadmap](#roadmap).
+```
+$ plumb generate --model <dir> --device metal --prompt "What is the capital of Australia?"
+The capital of Australia is Canberra.
+```
+
+**Status:** all five milestones are done. See the [roadmap](#roadmap) for what each one covers and [results](#results) for the numbers.
 
 ## Why "it gives the right answer" is not enough
 
@@ -51,17 +56,24 @@ I started with only end to end and a fixed tolerance. It broke on a longer promp
 
 ### Current results
 
-Three prompts: a fact (13 tokens), code (17 tokens), and a story (59 tokens). Run `./scripts/check.sh` to reproduce. Full tables are in [`reports/`](reports/).
+Three prompts: a fact (13 tokens), code (17 tokens), and a story (59 tokens), on both backends. Run `./scripts/check.sh` to reproduce. Full tables are in [`reports/`](reports/).
 
-| prompt | isolated checkpoints passing | plumb error at or below PyTorch's | largest plumb error (isolated) | same next token as float64 (end to end) |
-|---|---|---|---|---|
-| fact | 219 / 219 | 192 / 218 | 1.3e-5 | 13 / 13 |
-| code | 219 / 219 | 192 / 218 | 8.6e-6 | 17 / 17 |
-| story | 219 / 219 | 191 / 218 | 1.1e-5 | 59 / 59 |
+| backend | prompt | isolated checkpoints passing | plumb error at or below PyTorch's | largest plumb error (isolated) | same next token as float64 (end to end) |
+|---|---|---|---|---|---|
+| CPU | fact | 219 / 219 | 192 / 218 | 1.3e-5 | 13 / 13 |
+| CPU | code | 219 / 219 | 192 / 218 | 8.6e-6 | 17 / 17 |
+| CPU | story | 219 / 219 | 191 / 218 | 1.1e-5 | 59 / 59 |
+| Metal | fact | 219 / 219 | 193 / 218 | 7.5e-6 | 13 / 13 |
+| Metal | code | 219 / 219 | 167 / 218 | 4.1e-5 | 17 / 17 |
+| Metal | story | 219 / 219 | 167 / 218 | 3.0e-5 | 59 / 59 |
 
 (The embedding is exact on both sides, so it is left out of the middle column.)
 
-Where plumb's error is above PyTorch's, it is almost always a norm output, and the difference is about one float32 rounding step (plumb's error there is never above 5e-7). For those cases the harness has a floor: errors under 1e-6 pass, since that is within about 8 float32 rounding steps and the ratio between two numbers that small is mostly noise.
+Where plumb's error is above PyTorch's on the CPU, it is almost always a norm output, and the difference is about one float32 rounding step (plumb's error there is never above 5e-7). For those cases the harness has a floor: errors under 1e-6 pass, since that is within about 8 float32 rounding steps and the ratio between two numbers that small is mostly noise.
+
+On Metal, prompts of 16 tokens or more use the tiled matrix-unit kernel, which adds in blocks of 8 and so in a different order. Its error is up to 1.8 times PyTorch's at some checkpoints, inside the 4x bar.
+
+The harness also covers generation. `harness/check_generate.py` runs greedy decoding on 5 prompts in plumb and in Hugging Face `model.generate()` and requires the same tokens. It passes on both backends, with the repetition penalty at 1.0 and at 1.1 (see the [walkthrough](docs/walkthrough.md#6-generating-text-srcsamplerrs-srcgeneraters) for why both).
 
 ## How one forward pass works
 
@@ -82,7 +94,7 @@ logits = RMSNorm(x) @ embedding table transposed    [n, 151936]
 
 ## Running it
 
-You need Rust, Python 3.12, and the model weights (about 1 GB, bf16 safetensors).
+You need Rust, Python 3.12, and the model weights (about 1 GB, bf16 safetensors). The GPU backend needs a Mac with Apple silicon.
 
 ```bash
 # Python side, for the harness
@@ -91,47 +103,96 @@ VIRTUAL_ENV=.venv uv pip install -r harness/requirements.txt
 
 # get the model into the Hugging Face cache
 .venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen2.5-0.5B-Instruct')"
+M=$(ls -d ~/.cache/huggingface/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/*)
 
-# run every check: unit tests, an end-to-end Rust test, and the harness on three prompts
+# chat with it (--device cpu or metal, --weights bf16, q8 or q4)
+cargo run --release -- generate --model $M --device metal --weights q4 --prompt "Explain a KV cache in one sentence."
+
+# run every check: Rust tests, the layer-by-layer harness on both backends, generation vs Hugging Face
 ./scripts/check.sh
 
-# or run the engine directly on token ids
-cargo run --release -- forward --model ~/.cache/huggingface/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/<hash> \
-    --tokens 785,6722,315,9625,374,12095,11,323,279,6722,315,6323,374
+# accuracy of a quantized format on WikiText-2
+.venv/bin/python harness/make_eval_tokens.py
+cargo run --release -- eval --model $M --tokens-file data/wikitext2.txt --weights q4 --device metal
+
+# speed against PyTorch and MLX
+.venv/bin/python harness/bench.py --report reports/bench.md
 ```
 
-There is no tokenizer yet (that is milestone 2), so the engine takes token ids. The harness uses the Hugging Face tokenizer to get them.
+Sampling defaults follow Qwen's `generation_config.json`: temperature 0.7, top-k 20, top-p 0.8, repetition penalty 1.1. `--temperature 0` is greedy.
 
 ## Layout
 
 ```
-src/safetensors.rs   reads the weights file (memory-mapped), converts bf16/f16 to f32
+src/safetensors.rs   reads the weights file (memory-mapped)
 src/config.rs        model shape from config.json
-src/ops.rs           the math: linear (matmul), RMSNorm, RoPE, softmax, attention, SiLU
-src/model.rs         the Qwen2 model, built from ops.rs
+src/weights.rs       one weight matrix in f32, bf16, int8 or int4, and the quantizers
+src/ops.rs           CPU math: linear (matmul), RMSNorm, RoPE, softmax, attention, SiLU
+src/model.rs         the Qwen2 model on the CPU, with the KV cache
+src/metal.rs         the same model on the GPU: buffers, kernel launches, debug taps
+src/kernels.metal    GPU kernels: three matmul paths, RMSNorm, RoPE, attention, and small ones
+src/tokenizer.rs     byte-level BPE, read from tokenizer.json
+src/sampler.rs       repetition penalty, temperature, top-k, top-p
+src/generate.rs      chat template and the generation loop
 src/npy.rs           reads and writes .npy files for the harness
-src/main.rs          command line
-tests/qwen.rs        end-to-end test on the real weights
-harness/compare.py   layer-by-layer comparison against PyTorch
-scripts/check.sh     runs everything
-reports/             harness output for three prompts
+src/main.rs          command line: generate, forward, perplexity, eval
+tests/               end to end on the real weights: logits, tokenizer, KV cache, GPU vs CPU
+harness/compare.py   layer-by-layer comparison against PyTorch float64
+harness/check_generate.py   greedy generation vs Hugging Face
+harness/bench.py     speed and memory vs PyTorch and MLX
+harness/mlx_eval.py  MLX perplexity and speed on the same model
+scripts/check.sh     runs every check
+reports/             harness and benchmark output
+docs/walkthrough.md  every piece explained in plain words
 ```
 
 ## Roadmap
 
-**1. One forward pass on CPU, matching PyTorch layer by layer.** Done.
+**1. One forward pass on CPU, matching PyTorch layer by layer.** Done. The harness above.
 
-**2. Tokenizer, sampling, text generation.** Byte-level BPE read from `tokenizer.json` (vocab, merge rules, the pre-tokenizer split pattern, special tokens), plus the chat template. Sampling with greedy, temperature, top-k, and top-p, using a seeded random generator. Tests: encoding and decoding match the Hugging Face tokenizer exactly on a set of tricky strings (Unicode, emoji, code, long whitespace), and greedy generation matches `model.generate` token for token.
+**2. Tokenizer, sampling, text generation.** Done. Byte-level BPE read from `tokenizer.json`, matching the Hugging Face tokenizer on 10,759 tokens of tricky text (emoji, Chinese, code, long whitespace, special tokens). Greedy, temperature, top-k, top-p and repetition penalty with a seeded random generator. Greedy output matches `model.generate()` token for token.
 
-**3. KV cache and benchmarks.** Keep each layer's keys and values so each new token costs one row of work instead of redoing the whole prompt. The harness gets a new check: logits from cached decoding must match a full recompute. Then measure prefill speed and decode speed (tokens per second) and peak memory, and keep weights in bf16 in memory to halve the 2 GB they take as f32. Compare against PyTorch on CPU and llama.cpp on CPU.
+**3. KV cache and benchmarks.** Done. Each layer keeps its keys and values, so a new token only processes itself. A test checks cached logits against a full recompute. Weights stay in bf16 in memory, which halves them to 1 GB. Speed and memory are in the table below.
 
-**4. int8 and int4 quantization.** int8 with one scale per output row, and int4 in groups of 32 weights with a scale per group (like llama.cpp's Q4_0). Weights are unpacked inside the matmul. Measure accuracy with perplexity on a fixed text sample and with the harness, where quantized error is compared against an error budget instead of the float32 baseline. Report size, speed, and accuracy side by side.
+**4. int8 and int4 quantization.** Done. int8 with one scale per row, int4 in groups of 32 with one scale per group (llama.cpp's Q4_0 layout). The int4 quantizer searches for the scale with the least error in each group. Accuracy is measured with perplexity, KL divergence and top-1 agreement against f32 on WikiText-2.
 
-**5. Metal GPU kernels.** Compute shaders for matmul (tiled), quantized matrix-vector products, RMSNorm, RoPE, and attention (with the running-softmax trick from FlashAttention so the full score matrix is never stored). The harness runs on the GPU path too. Benchmark against llama.cpp's Metal backend and MLX on the same model, quantization, and prompt lengths.
+**5. Metal GPU kernels.** Done. A matrix-vector kernel for decode, a tiled kernel using the GPU's 8x8 matrix instructions for prefill, and FlashAttention-style attention with an online softmax. The same layer-by-layer harness runs on the GPU. Compared against MLX on the same model and prompt.
 
-## Limits right now
+## Results
 
-- CPU only, float32 only. Weights take about 2 GB in memory after widening from bf16.
-- No KV cache, so it only does one forward pass over a prompt. A 13-token prompt takes about 0.2 to 0.7 seconds on an M4.
+### Accuracy of quantized weights
+
+4,088 tokens of WikiText-2 (test split), in windows of 512. Perplexity is how surprised the model is by the real next token, lower is better. KL and top-1 compare each format's next-token distribution to the f32 model's at every position.
+
+| weights | size | perplexity | mean KL vs f32 | top-1 same as f32 |
+|---|---|---|---|---|
+| f32 | 1,976 MB | 19.61 | 0 | 100% |
+| bf16 | 988 MB | 19.61 | 0 | 100% |
+| int8 | 632 MB | 19.51 | 0.0036 | 97.2% |
+| int4, simple scale (max / 7) | 496 MB | 23.24 | 0.206 | 75.9% |
+| int4, searched scale | 496 MB | 22.49 | 0.167 | 79.0% |
+
+bf16 is exact because the file is stored in bf16. The f32 perplexity matches Hugging Face's own (19.612). int8 is slightly *lower* than f32 here, which is noise: KL shows it is a small change in every direction. Sizes include the bf16 embedding table, which all formats keep (it is also the output layer and the most sensitive matrix).
+
+The same check in MLX, which stores an offset per group as well as a scale:
+
+| MLX weights | perplexity |
+|---|---|
+| bf16 | 19.61 |
+| int8, groups of 32, bf16 embedding | 19.60 |
+| int4, groups of 32, bf16 embedding | 22.22 |
+| int4, groups of 32, embedding quantized too | 23.31 |
+| int4, groups of 64, embedding quantized too (MLX's default) | 23.92 |
+
+So at matched settings plumb's int4 is within 0.3 perplexity of MLX's, and better than MLX's default settings.
+
+### Speed and memory
+
+BENCH_TABLE
+
+## Limits
+
 - Only Qwen2 models. Llama 3.2 needs a small change (no q/k/v bias, different RoPE scaling).
-- The matmul is a straightforward threaded dot-product loop. No tiling or cache blocking yet.
+- One sequence at a time, no batching of separate requests.
+- The GPU KV cache is sized for the prompt plus `--max-tokens` when generation starts, so a single run cannot grow past that. Long contexts are untested beyond about 600 tokens.
+- The llama.cpp comparison from the original plan is not in the tables. It needs the model converted to GGUF with llama.cpp's conversion script, which I have not run yet.

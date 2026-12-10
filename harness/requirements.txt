@@ -1,3 +1,6 @@
 torch==2.15.0
 transformers==5.27.0
 numpy==2.5.5
+pyarrow==26.0.1   # reads the WikiText-2 parquet file (make_eval_tokens.py)
+mlx==0.32.5       # MLX comparison (mlx_eval.py, bench.py)
+mlx-lm==0.32.2

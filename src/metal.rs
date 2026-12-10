@@ -17,6 +17,7 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
 
+use metal::objc::{msg_send, sel, sel_impl};
 use metal::{
     Buffer, CommandBufferRef, CommandQueue, CompileOptions, ComputeCommandEncoderRef, ComputePipelineState, Device,
     MTLResourceOptions, MTLSize,
@@ -30,6 +31,11 @@ use crate::weights::{Data, Format, Weight};
 
 const KERNELS: &str = include_str!("kernels.metal");
 const TOKENS_PER_PASS: u64 = 8;
+/// At or above this many tokens, use the tiled matrix-unit kernel.
+const TILED_MIN_TOKENS: usize = 16;
+const TILE: u64 = 32;
+const MV_ROWS: u64 = 4;
+const MV_SIMDGROUPS: u64 = 2;
 const ROWS_PER_GROUP: u64 = 4;
 
 #[repr(C)]
@@ -184,6 +190,14 @@ impl MetalEngine {
             "matmul_bf16",
             "matmul_q8",
             "matmul_q4",
+            "matvec_f32",
+            "matvec_bf16",
+            "matvec_q8",
+            "matvec_q4",
+            "matmul_tiled_f32",
+            "matmul_tiled_bf16",
+            "matmul_tiled_q8",
+            "matmul_tiled_q4",
             "embed_f32",
             "embed_bf16",
             "rms_norm",
@@ -430,6 +444,12 @@ impl<'a> Recorder<'a> {
         self.enc.end_encoding();
         self.cb.commit();
         self.cb.wait_until_completed();
+        if std::env::var_os("PLUMB_GPU_TIME").is_some() {
+            // GPU-side start and end of this command buffer, in seconds.
+            let (start, end): (f64, f64) =
+                unsafe { (msg_send![self.cb, GPUStartTime], msg_send![self.cb, GPUEndTime]) };
+            eprintln!("gpu time {:.3} ms", (end - start) * 1e3);
+        }
     }
 
     fn pipe(&self, name: &str) {
@@ -449,12 +469,22 @@ impl<'a> Recorder<'a> {
     }
 
     fn matmul_at(&self, w: &GpuWeight, x: &Buffer, x_offset: u64, y: &Buffer, bias: Option<&Buffer>, n: usize) {
-        self.pipe(match w.format {
-            Format::F32 => "matmul_f32",
-            Format::Bf16 => "matmul_bf16",
-            Format::Q8 => "matmul_q8",
-            Format::Q4 => "matmul_q4",
-        });
+        let tiled = n >= TILED_MIN_TOKENS;
+        let kind = if n == 1 {
+            "matvec_"
+        } else if tiled {
+            "matmul_tiled_"
+        } else {
+            "matmul_"
+        };
+        let fmt = match w.format {
+            Format::F32 => "f32",
+            Format::Bf16 => "bf16",
+            Format::Q8 => "q8",
+            Format::Q4 => "q4",
+        };
+        self.enc
+            .set_compute_pipeline_state(&self.pipelines[format!("{kind}{fmt}").as_str()]);
         self.enc.set_buffer(0, Some(&w.data), 0);
         self.enc.set_buffer(1, Some(x), x_offset);
         self.enc.set_buffer(2, Some(y), 0);
@@ -468,16 +498,25 @@ impl<'a> Recorder<'a> {
                 has_bias: bias.is_some() as u32,
             },
         );
-        if let Some(s) = &w.scales {
-            self.enc.set_buffer(5, Some(s), 0);
+        // The kernels always declare a scales buffer; bind something valid.
+        self.enc.set_buffer(5, Some(w.scales.as_ref().unwrap_or(y)), 0);
+        if n == 1 {
+            let rows_per_group = MV_ROWS * MV_SIMDGROUPS;
+            let groups = MTLSize::new((w.rows as u64).div_ceil(rows_per_group), 1, 1);
+            self.enc
+                .dispatch_thread_groups(groups, MTLSize::new(32 * MV_SIMDGROUPS, 1, 1));
+        } else if tiled {
+            let groups = MTLSize::new((w.rows as u64).div_ceil(TILE), (n as u64).div_ceil(TILE), 1);
+            self.enc.dispatch_thread_groups(groups, MTLSize::new(128, 1, 1));
+        } else {
+            let groups = MTLSize::new(
+                (w.rows as u64).div_ceil(ROWS_PER_GROUP),
+                (n as u64).div_ceil(TOKENS_PER_PASS),
+                1,
+            );
+            self.enc
+                .dispatch_thread_groups(groups, MTLSize::new(32 * ROWS_PER_GROUP, 1, 1));
         }
-        let groups = MTLSize::new(
-            (w.rows as u64).div_ceil(ROWS_PER_GROUP),
-            (n as u64).div_ceil(TOKENS_PER_PASS),
-            1,
-        );
-        self.enc
-            .dispatch_thread_groups(groups, MTLSize::new(32 * ROWS_PER_GROUP, 1, 1));
     }
 
     fn embed(&self, table: &GpuWeight, tokens: &Buffer, x: &Buffer, n: usize, dim: usize) {

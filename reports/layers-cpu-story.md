@@ -1,3 +1,4 @@
+plumb device: cpu, weights: bf16
 Prompt: `Once upon a time, in a small village at the edge of a large forest, there lived an old woman who kept bees. Every morning she walked out to the hives, spoke to them softly, and told them the news of the village. The other villagers thought she was strange, but` (59 tokens)
 
 Errors are relative to a float64 PyTorch run. Each row is one layer, showing its worst checkpoint.

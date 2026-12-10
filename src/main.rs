@@ -13,6 +13,8 @@
 //!         --no-cache          recompute everything each step (CPU only, for benchmarks)
 //!         --device D          cpu (default) or metal
 //!         --json              print ids and timings as JSON instead of text
+//!         --tokens-file F --prompt-tokens N
+//!                             use the first N ids of a token file as the prompt (benchmarks)
 //!
 //!   plumb forward --model <dir> --tokens 1,2,3 [--dump <dir>] [--layer-inputs <dir>] [--weights FMT] [--device D]
 //!       One forward pass. --dump writes every intermediate tensor as .npy
@@ -107,13 +109,21 @@ fn main() -> Result<()> {
 fn cmd_generate(flags: &HashMap<String, String>) -> Result<()> {
     let (dir, model) = load_model(flags)?;
     let tok = Tokenizer::load(&dir.join("tokenizer.json"))?;
-    let prompt = flags.get("prompt").unwrap_or_else(|| usage());
-    let text = if flags.contains_key("raw") {
-        prompt.clone()
-    } else {
-        chat_prompt(prompt)
+    let ids = match flags.get("tokens-file") {
+        // For benchmarks: an exact number of prompt tokens from a token file.
+        Some(path) => {
+            let all = parse_ids(&std::fs::read_to_string(path)?)?;
+            all[..get(flags, "prompt-tokens", all.len()).min(all.len())].to_vec()
+        }
+        None => {
+            let prompt = flags.get("prompt").unwrap_or_else(|| usage());
+            tok.encode(&if flags.contains_key("raw") {
+                prompt.clone()
+            } else {
+                chat_prompt(prompt)
+            })?
+        }
     };
-    let ids = tok.encode(&text)?;
     let max_new: usize = get(flags, "max-tokens", 256);
 
     let mut sampler = Sampler::new(

@@ -17,3 +17,7 @@ unicode-normalization = "0.1.26"
 [profile.release]
 debug = 1
 codegen-units = 1
+
+[lints.rust]
+# The objc msg_send! macro checks a cfg our crate does not define.
+unexpected_cfgs = { level = "allow" }

@@ -48,8 +48,12 @@ pub enum Data {
         q: Vec<i8>,
         scales: Vec<f32>,
     },
-    /// Two weights per byte (low nibble first), stored as q + 8 so the
-    /// nibble is 0..15. One scale per group of 32: w = (nibble - 8) * scale.
+    /// Two weights per byte, stored as q + 8 so each nibble is 0..15. One
+    /// scale per group of 32: w = (nibble - 8) * scale. Within a group,
+    /// byte i holds weight i in its low nibble and weight i + 16 in its high
+    /// nibble (the same layout as llama.cpp's Q4_0). That way all 16 low
+    /// nibbles unpack to one contiguous run of weights and all 16 high
+    /// nibbles to another, which the CPU can do with vector instructions.
     Q4 {
         packed: Vec<u8>,
         scales: Vec<f32>,
@@ -119,8 +123,8 @@ impl Weight {
                     let bytes = &packed[gi * Q4_GROUP / 2..(gi + 1) * Q4_GROUP / 2];
                     let o = &mut out[g * Q4_GROUP..(g + 1) * Q4_GROUP];
                     for (i, b) in bytes.iter().enumerate() {
-                        o[2 * i] = ((b & 0x0f) as i32 - 8) as f32 * s;
-                        o[2 * i + 1] = ((b >> 4) as i32 - 8) as f32 * s;
+                        o[i] = ((b & 0x0f) as i32 - 8) as f32 * s;
+                        o[i + Q4_GROUP / 2] = ((b >> 4) as i32 - 8) as f32 * s;
                     }
                 }
             }
@@ -165,21 +169,22 @@ impl Weight {
                 (acc.iter().sum::<f32>() + rest) * scales[r]
             }
             Data::Q4 { packed, scales } => {
-                // Each group: sum x * (nibble - 8), then one multiply by the scale.
+                // Per group: unpack 32 nibbles into a small f32 array, then
+                // an ordinary dot product with the matching 32 inputs, then
+                // one multiply by the group's scale. Two simple loops
+                // vectorize; one loop doing both does not.
                 let groups = c / Q4_GROUP;
                 let mut total = 0.0f32;
+                let mut w = [0.0f32; Q4_GROUP];
                 for g in 0..groups {
                     let gi = r * groups + g;
                     let bytes = &packed[gi * Q4_GROUP / 2..(gi + 1) * Q4_GROUP / 2];
-                    let xg = &x[g * Q4_GROUP..(g + 1) * Q4_GROUP];
-                    let mut acc = [0.0f32; 8];
-                    for (xc, bc) in xg.chunks_exact(8).zip(bytes.chunks_exact(4)) {
-                        for i in 0..4 {
-                            acc[2 * i] += xc[2 * i] * ((bc[i] & 0x0f) as i32 - 8) as f32;
-                            acc[2 * i + 1] += xc[2 * i + 1] * ((bc[i] >> 4) as i32 - 8) as f32;
-                        }
+                    let (lo, hi) = w.split_at_mut(Q4_GROUP / 2);
+                    for ((l, h), b) in lo.iter_mut().zip(hi.iter_mut()).zip(bytes) {
+                        *l = (b & 0x0f) as f32 - 8.0;
+                        *h = (b >> 4) as f32 - 8.0;
                     }
-                    total += acc.iter().sum::<f32>() * scales[gi];
+                    total += crate::ops::dot(&w, &x[g * Q4_GROUP..(g + 1) * Q4_GROUP]) * scales[gi];
                 }
                 total
             }
@@ -255,8 +260,8 @@ fn quantize_q4(values: &[f32], cols: usize) -> Data {
     for group in values.chunks_exact(Q4_GROUP) {
         let (scale, q) = best_q4_group(group);
         scales.push(scale);
-        for pair in q.chunks_exact(2) {
-            packed.push(((pair[0] + 8) as u8) | (((pair[1] + 8) as u8) << 4));
+        for i in 0..Q4_GROUP / 2 {
+            packed.push(((q[i] + 8) as u8) | (((q[i + Q4_GROUP / 2] + 8) as u8) << 4));
         }
     }
     Data::Q4 { packed, scales }

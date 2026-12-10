@@ -109,8 +109,8 @@ kernel void matmul_q8(device const char* W [[buffer(0)]], device const float* x 
 }
 
 // int4: a scale per group of 32, so each thread takes whole groups. A
-// group is 16 bytes; byte i holds weight 2i in its low 4 bits and weight
-// 2i+1 in its high 4 bits, each stored as value + 8.
+// group is 16 bytes; byte i holds weight i in its low 4 bits and weight
+// i+16 in its high 4 bits, each stored as value + 8 (llama.cpp's layout).
 kernel void matmul_q4(device const uchar* W [[buffer(0)]], device const float* x [[buffer(1)]],
                       device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],
                       constant MatDims& d [[buffer(4)]], device const float* scales [[buffer(5)]],
@@ -123,13 +123,13 @@ kernel void matmul_q4(device const uchar* W [[buffer(0)]], device const float* x
         device const uchar4* b4 = (device const uchar4*)(W + (row * groups + g) * (Q4_GROUP / 2));
         float part[TOKENS_PER_PASS] = {0, 0, 0, 0, 0, 0, 0, 0};
         for (uint j = 0; j < 4; j++) {
-            uchar4 b = b4[j];  // 8 weights
-            float4 lo = float4(float(b.x & 15) - 8, float(b.x >> 4) - 8, float(b.y & 15) - 8, float(b.y >> 4) - 8);
-            float4 hi = float4(float(b.z & 15) - 8, float(b.z >> 4) - 8, float(b.w & 15) - 8, float(b.w >> 4) - 8);
-            uint i = g * Q4_GROUP + j * 8;
+            uchar4 b = b4[j];  // low nibbles: weights 4j..4j+3; high nibbles: 16+4j..16+4j+3
+            float4 lo = float4(b & uchar4(15)) - 8.0f;
+            float4 hi = float4(b >> uchar4(4)) - 8.0f;
+            uint i = g * Q4_GROUP + j * 4;
             for (uint t = 0; t < TOKENS_PER_PASS; t++) {
                 if (t >= nt) break;
-                part[t] += dot(lo, x4[(t * d.k + i) / 4]) + dot(hi, x4[(t * d.k + i + 4) / 4]);
+                part[t] += dot(lo, x4[(t * d.k + i) / 4]) + dot(hi, x4[(t * d.k + i + 16) / 4]);
             }
         }
         for (uint t = 0; t < TOKENS_PER_PASS; t++) acc[t] += part[t] * s;
@@ -300,4 +300,218 @@ kernel void silu_mul(device const float* gate [[buffer(0)]], device const float*
 kernel void add_in_place(device float* x [[buffer(0)]], device const float* y [[buffer(1)]],
                          uint i [[thread_position_in_grid]]) {
     x[i] += y[i];
+}
+
+// ---------------------------------------------------------------------------
+// Tiled matrix multiply for long prompts, using the GPU's matrix units.
+//
+// The matmul kernels above read W once per 8 tokens. For a 512-token prompt
+// that is 64 full passes over the weights, and each multiply-add is a
+// plain scalar instruction. This kernel instead:
+//
+//   1. Splits the output into 32x32 tiles (32 tokens x 32 output rows).
+//      One threadgroup (4 simdgroups, 128 threads) computes one tile.
+//   2. Walks along k in steps of 32. Each step, the 128 threads copy a
+//      32x32 block of x and a 32x32 block of W (widened to float from
+//      whatever format it is stored in) into threadgroup memory, which
+//      is fast on-chip storage shared by the group.
+//   3. Each simdgroup computes a 16x16 quarter of the tile as 2x2 blocks of
+//      8x8, using simdgroup_multiply_accumulate: one instruction that
+//      multiplies two 8x8 matrices across the 32 threads (Apple's version
+//      of tensor cores).
+//
+// Each weight is now read from memory once per 32 tokens instead of once
+// per 8, and every value brought on chip is reused 32 times.
+// ---------------------------------------------------------------------------
+
+#include <metal_simdgroup_matrix>
+
+constant constexpr uint BM = 32;  // tokens per tile
+constant constexpr uint BN = 32;  // output rows per tile
+constant constexpr uint BK = 32;  // k per step (also the int4 group size)
+
+template <int FMT>
+inline float load_weight(device const uchar* W, device const float* scales, uint row, uint k, uint K) {
+    uint i = row * K + k;
+    if (FMT == 0) return ((device const float*)W)[i];
+    if (FMT == 1) return bf16_to_float(((device const ushort*)W)[i]);
+    if (FMT == 2) return float(((device const char*)W)[i]) * scales[row];
+    uint p = i % Q4_GROUP;  // position inside the group
+    uchar b = W[(i / Q4_GROUP) * (Q4_GROUP / 2) + p % 16];
+    float q = float(p < 16 ? (b & 15) : (b >> 4)) - 8.0f;
+    return q * scales[i / Q4_GROUP];
+}
+
+template <int FMT>
+kernel void matmul_tiled(device const uchar* W [[buffer(0)]], device const float* x [[buffer(1)]],
+                         device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],
+                         constant MatDims& d [[buffer(4)]], device const float* scales [[buffer(5)]],
+                         uint2 tg [[threadgroup_position_in_grid]], uint tid [[thread_index_in_threadgroup]],
+                         uint sg [[simdgroup_index_in_threadgroup]]) {
+    threadgroup float xs[BM * BK];
+    threadgroup float ws[BN * BK];
+    threadgroup float cs[BM * BN];
+    uint r0 = tg.x * BN, t0 = tg.y * BM;
+    uint sm = sg / 2, sn = sg % 2;  // which 16x16 quarter this simdgroup owns
+
+    simdgroup_float8x8 c[2][2];
+    for (uint i = 0; i < 2; i++)
+        for (uint j = 0; j < 2; j++) c[i][j] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+
+    for (uint k0 = 0; k0 < d.k; k0 += BK) {
+        for (uint idx = tid; idx < BM * BK; idx += 128) {
+            uint a = idx / BK, kk = idx % BK;
+            uint t = t0 + a, r = r0 + a;
+            xs[idx] = t < d.n ? x[t * d.k + k0 + kk] : 0.0f;
+            ws[idx] = r < d.m ? load_weight<FMT>(W, scales, r, k0 + kk, d.k) : 0.0f;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        for (uint kk = 0; kk < BK; kk += 8) {
+            simdgroup_float8x8 a[2], b[2];
+            for (uint i = 0; i < 2; i++) simdgroup_load(a[i], xs + (sm * 16 + i * 8) * BK + kk, BK);
+            // ws holds rows x k; loading it transposed gives the k x rows block we need.
+            for (uint j = 0; j < 2; j++) simdgroup_load(b[j], ws + (sn * 16 + j * 8) * BK + kk, BK, ulong2(0, 0), true);
+            for (uint i = 0; i < 2; i++)
+                for (uint j = 0; j < 2; j++) simdgroup_multiply_accumulate(c[i][j], a[i], b[j], c[i][j]);
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+
+    for (uint i = 0; i < 2; i++)
+        for (uint j = 0; j < 2; j++) simdgroup_store(c[i][j], cs + (sm * 16 + i * 8) * BN + sn * 16 + j * 8, BN);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint idx = tid; idx < BM * BN; idx += 128) {
+        uint t = t0 + idx / BN, r = r0 + idx % BN;
+        if (t < d.n && r < d.m) y[t * d.m + r] = cs[idx] + (d.has_bias ? bias[r] : 0.0f);
+    }
+}
+
+#define TILED_SIGNATURE                                                                                   \
+    (device const uchar* W [[buffer(0)]], device const float* x [[buffer(1)]], device float* y [[buffer(2)]], \
+     device const float* bias [[buffer(3)]], constant MatDims& d [[buffer(4)]],                           \
+     device const float* scales [[buffer(5)]], uint2 tg [[threadgroup_position_in_grid]],                 \
+     uint tid [[thread_index_in_threadgroup]], uint sg [[simdgroup_index_in_threadgroup]])
+
+template [[host_name("matmul_tiled_f32")]] kernel void matmul_tiled<0> TILED_SIGNATURE;
+template [[host_name("matmul_tiled_bf16")]] kernel void matmul_tiled<1> TILED_SIGNATURE;
+template [[host_name("matmul_tiled_q8")]] kernel void matmul_tiled<2> TILED_SIGNATURE;
+template [[host_name("matmul_tiled_q4")]] kernel void matmul_tiled<3> TILED_SIGNATURE;
+
+// ---------------------------------------------------------------------------
+// Matrix-vector product for generating one token (n = 1).
+//
+// Generating a token reads every weight once and does only 2 flops per
+// weight, so the only thing that matters is how fast weights stream from
+// memory. Two changes from the small-batch kernel above:
+//   - each thread loads 16 bytes at a time (8 bf16, 16 int8, or 32 int4
+//     weights), the widest load the GPU does in one go, and
+//   - each simdgroup works on 4 rows at once, so more loads are in flight
+//     while earlier ones are still coming back from memory.
+// ---------------------------------------------------------------------------
+
+constant constexpr uint MV_ROWS = 4;  // rows per simdgroup
+constant constexpr uint MV_SIMDGROUPS = 2;
+
+#define MATVEC_SETUP                                                           \
+    uint row0 = (tg * MV_SIMDGROUPS + sg) * MV_ROWS;                           \
+    if (row0 >= d.m) return;                                                   \
+    float acc[MV_ROWS] = {0, 0, 0, 0};
+
+#define MATVEC_STORE(SCALE_EXPR)                                               \
+    for (uint r = 0; r < MV_ROWS; r++) {                                       \
+        uint row = row0 + r;                                                   \
+        if (row >= d.m) break;                                                 \
+        float s = simd_sum(acc[r]) * (SCALE_EXPR);                             \
+        if (lane == 0) y[row] = s + (d.has_bias ? bias[row] : 0.0f);           \
+    }
+
+kernel void matvec_bf16(device const ushort* W [[buffer(0)]], device const float* x [[buffer(1)]],
+                        device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],
+                        constant MatDims& d [[buffer(4)]], device const float* scales [[buffer(5)]],
+                        uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                        uint lane [[thread_index_in_simdgroup]]) {
+    MATVEC_SETUP
+    for (uint i = lane * 8; i < d.k; i += 256) {
+        float4 xa = *(device const float4*)(x + i), xb = *(device const float4*)(x + i + 4);
+        for (uint r = 0; r < MV_ROWS; r++) {
+            if (row0 + r >= d.m) break;
+            uint4 w = *(device const uint4*)(W + (row0 + r) * d.k + i);  // 8 bf16
+            float4 wa = float4(as_type<float>(w.x << 16), as_type<float>(w.x & 0xffff0000u),
+                               as_type<float>(w.y << 16), as_type<float>(w.y & 0xffff0000u));
+            float4 wb = float4(as_type<float>(w.z << 16), as_type<float>(w.z & 0xffff0000u),
+                               as_type<float>(w.w << 16), as_type<float>(w.w & 0xffff0000u));
+            acc[r] += dot(wa, xa) + dot(wb, xb);
+        }
+    }
+    MATVEC_STORE(1.0f)
+}
+
+kernel void matvec_f32(device const float* W [[buffer(0)]], device const float* x [[buffer(1)]],
+                       device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],
+                       constant MatDims& d [[buffer(4)]], device const float* scales [[buffer(5)]],
+                       uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                       uint lane [[thread_index_in_simdgroup]]) {
+    MATVEC_SETUP
+    for (uint i = lane * 4; i < d.k; i += 128) {
+        float4 xv = *(device const float4*)(x + i);
+        for (uint r = 0; r < MV_ROWS; r++) {
+            if (row0 + r >= d.m) break;
+            acc[r] += dot(*(device const float4*)(W + (row0 + r) * d.k + i), xv);
+        }
+    }
+    MATVEC_STORE(1.0f)
+}
+
+kernel void matvec_q8(device const char* W [[buffer(0)]], device const float* x [[buffer(1)]],
+                      device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],
+                      constant MatDims& d [[buffer(4)]], device const float* scales [[buffer(5)]],
+                      uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                      uint lane [[thread_index_in_simdgroup]]) {
+    MATVEC_SETUP
+    for (uint i = lane * 16; i < d.k; i += 512) {
+        float4 x0 = *(device const float4*)(x + i), x1 = *(device const float4*)(x + i + 4);
+        float4 x2 = *(device const float4*)(x + i + 8), x3 = *(device const float4*)(x + i + 12);
+        for (uint r = 0; r < MV_ROWS; r++) {
+            if (row0 + r >= d.m) break;
+            device const char4* w = (device const char4*)(W + (row0 + r) * d.k + i);  // 16 int8
+            acc[r] += dot(float4(w[0]), x0) + dot(float4(w[1]), x1) + dot(float4(w[2]), x2) + dot(float4(w[3]), x3);
+        }
+    }
+    for (uint r = 0; r < MV_ROWS; r++) {
+        uint row = row0 + r;
+        if (row >= d.m) break;
+        float s = simd_sum(acc[r]) * scales[row];
+        if (lane == 0) y[row] = s + (d.has_bias ? bias[row] : 0.0f);
+    }
+}
+
+// int4: each thread takes one whole group of 32 weights (16 bytes) per step.
+kernel void matvec_q4(device const uchar* W [[buffer(0)]], device const float* x [[buffer(1)]],
+                      device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],
+                      constant MatDims& d [[buffer(4)]], device const float* scales [[buffer(5)]],
+                      uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                      uint lane [[thread_index_in_simdgroup]]) {
+    MATVEC_SETUP
+    uint groups = d.k / Q4_GROUP;
+    for (uint g = lane; g < groups; g += 32) {
+        device const float4* xg = (device const float4*)(x + g * Q4_GROUP);
+        float4 xs[8];
+        for (uint j = 0; j < 8; j++) xs[j] = xg[j];
+        for (uint r = 0; r < MV_ROWS; r++) {
+            uint row = row0 + r;
+            if (row >= d.m) break;
+            uint4 b = *(device const uint4*)(W + (row * groups + g) * (Q4_GROUP / 2));  // 32 weights
+            uint words[4] = {b.x, b.y, b.z, b.w};
+            float part = 0;
+            for (uint j = 0; j < 4; j++) {
+                // Bytes 4j..4j+3: low nibbles are weights 4j..4j+3, high nibbles 16+4j..16+4j+3.
+                uint v = words[j];
+                float4 lo = float4(float(v & 15), float((v >> 8) & 15), float((v >> 16) & 15), float((v >> 24) & 15));
+                float4 hi = float4(float((v >> 4) & 15), float((v >> 12) & 15), float((v >> 20) & 15), float(v >> 28));
+                part += dot(lo - 8.0f, xs[j]) + dot(hi - 8.0f, xs[j + 4]);
+            }
+            acc[r] += part * scales[row * groups + g];
+        }
+    }
+    MATVEC_STORE(1.0f)
 }
