@@ -1,0 +1,360 @@
+//! The math. Every function here works on plain f32 slices in row-major
+//! order: a matrix with `rows` rows and `cols` columns stores element
+//! (r, c) at index r * cols + c.
+//!
+//! Nothing here is clever yet. The goal for milestone 1 is to be correct
+//! and easy to read. Speed comes later (milestones 3 and 5).
+
+use std::thread;
+
+/// Dot product with 8 separate running sums.
+///
+/// A single running sum forces the CPU to wait for each add to finish
+/// before starting the next. Eight independent sums let the compiler use
+/// SIMD (NEON on Apple Silicon) and keep several adds in flight. It also
+/// changes the order of the additions compared to PyTorch, which is one
+/// reason our numbers differ from PyTorch in the last few bits.
+#[inline]
+pub fn dot(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len());
+    let mut acc = [0.0f32; 8];
+    let chunks_a = a.chunks_exact(8);
+    let chunks_b = b.chunks_exact(8);
+    let tail: f32 = chunks_a
+        .remainder()
+        .iter()
+        .zip(chunks_b.remainder())
+        .map(|(x, y)| x * y)
+        .sum();
+    for (ca, cb) in chunks_a.zip(chunks_b) {
+        for i in 0..8 {
+            acc[i] += ca[i] * cb[i];
+        }
+    }
+    acc.iter().sum::<f32>() + tail
+}
+
+/// A linear layer: y = x @ W^T + b.
+///
+/// x is [n, k] (n tokens, k input features).
+/// W is [m, k], stored the way PyTorch's nn.Linear stores it: one row per
+///   output feature. That layout means each output is a dot product of two
+///   contiguous rows, which is friendly to the cache.
+/// b is [m] or absent.
+/// Returns y as [n, m].
+///
+/// The work is split across CPU cores by output feature. Each thread fills
+/// a block of rows of y transposed ([m, n]), which keeps every thread's
+/// writes in its own contiguous slice. Then we transpose back.
+pub fn linear(x: &[f32], n: usize, k: usize, w: &[f32], m: usize, b: Option<&[f32]>) -> Vec<f32> {
+    assert_eq!(x.len(), n * k, "x has wrong size");
+    assert_eq!(w.len(), m * k, "W has wrong size");
+    if let Some(b) = b {
+        assert_eq!(b.len(), m, "bias has wrong size");
+    }
+
+    let mut yt = vec![0.0f32; m * n];
+    let threads = thread::available_parallelism().map(|t| t.get()).unwrap_or(1);
+    // Small layers are not worth the cost of starting threads.
+    let threads = if m * n * k < 1 << 18 { 1 } else { threads };
+    let rows_per_thread = m.div_ceil(threads);
+
+    thread::scope(|s| {
+        for (chunk_idx, chunk) in yt.chunks_mut(rows_per_thread * n).enumerate() {
+            let first = chunk_idx * rows_per_thread;
+            s.spawn(move || {
+                for (local, out_row) in chunk.chunks_mut(n).enumerate() {
+                    let j = first + local;
+                    let w_row = &w[j * k..(j + 1) * k];
+                    let bias = b.map_or(0.0, |b| b[j]);
+                    for (r, out) in out_row.iter_mut().enumerate() {
+                        *out = dot(&x[r * k..(r + 1) * k], w_row) + bias;
+                    }
+                }
+            });
+        }
+    });
+
+    let mut y = vec![0.0f32; n * m];
+    for j in 0..m {
+        for r in 0..n {
+            y[r * m + j] = yt[j * n + r];
+        }
+    }
+    y
+}
+
+/// RMSNorm, applied to each row of x (each token) independently:
+///
+///   y = x / sqrt(mean(x^2) + eps) * weight
+///
+/// It rescales every token's vector to a standard size, then lets the
+/// model re-weight each feature. Unlike LayerNorm there is no mean
+/// subtraction and no bias.
+///
+/// The sum of squares is added up in f64. Qwen's residual stream has a
+/// few huge values (one is about 1657, so its square is about 2.7 million).
+/// In a plain f32 running sum, every small square added after that loses
+/// its low bits. The correctness harness caught this: our first version,
+/// summing in f32, was up to 14x less accurate than PyTorch at this step.
+/// llama.cpp also sums in f64 here. It costs nothing that matters: 896
+/// adds per token.
+pub fn rms_norm(x: &[f32], dim: usize, weight: &[f32], eps: f32) -> Vec<f32> {
+    assert_eq!(weight.len(), dim);
+    let mut out = vec![0.0f32; x.len()];
+    for (row, out_row) in x.chunks_exact(dim).zip(out.chunks_exact_mut(dim)) {
+        let sum_sq: f64 = row.iter().map(|&v| v as f64 * v as f64).sum();
+        // The scale is also computed in f64 and rounded once at the end.
+        // In f32, sqrt and then divide would round twice.
+        let scale = (1.0 / (sum_sq / dim as f64 + eps as f64).sqrt()) as f32;
+        for i in 0..dim {
+            out_row[i] = row[i] * scale * weight[i];
+        }
+    }
+    out
+}
+
+/// The rotation frequencies used by RoPE, one per pair of dimensions.
+///
+///   inv_freq[i] = 1 / theta^(2i / head_dim)
+///
+/// Low i rotates fast, high i rotates slowly. We compute this in f32 the
+/// same way Hugging Face does, so our angles match theirs bit for bit.
+pub fn rope_inv_freq(head_dim: usize, theta: f32) -> Vec<f32> {
+    (0..head_dim / 2)
+        .map(|i| 1.0 / theta.powf((2 * i) as f32 / head_dim as f32))
+        .collect()
+}
+
+/// Rotary position embedding (RoPE), applied in place.
+///
+/// x is [n, heads * head_dim]. For the token at position p, each head's
+/// vector is split into two halves, and dimension i is paired with
+/// dimension i + head_dim/2. Each pair is rotated by angle p * inv_freq[i]:
+///
+///   a' = a * cos - b * sin
+///   b' = b * cos + a * sin
+///
+/// After this, the dot product of a query at position p with a key at
+/// position q depends only on p - q. That is how attention learns about
+/// relative order without any separate position vector.
+///
+/// Note: some implementations pair neighbors (0,1), (2,3), ... instead of
+/// halves. Qwen and Llama in Hugging Face use halves. Getting this wrong
+/// still produces plausible-looking text, which is exactly the kind of bug
+/// the layer-by-layer harness exists to catch.
+pub fn apply_rope(x: &mut [f32], n: usize, heads: usize, head_dim: usize, start_pos: usize, inv_freq: &[f32]) {
+    assert_eq!(x.len(), n * heads * head_dim);
+    let half = head_dim / 2;
+    for t in 0..n {
+        let pos = (start_pos + t) as f32;
+        for h in 0..heads {
+            let base = t * heads * head_dim + h * head_dim;
+            for i in 0..half {
+                let angle = pos * inv_freq[i];
+                let (sin, cos) = angle.sin_cos();
+                let a = x[base + i];
+                let b = x[base + i + half];
+                x[base + i] = a * cos - b * sin;
+                x[base + i + half] = b * cos + a * sin;
+            }
+        }
+    }
+}
+
+/// Softmax over a slice, in place. Subtracting the max first keeps exp()
+/// from overflowing; it does not change the result.
+pub fn softmax(x: &mut [f32]) {
+    let max = x.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let mut sum = 0.0;
+    for v in x.iter_mut() {
+        *v = (*v - max).exp();
+        sum += *v;
+    }
+    for v in x.iter_mut() {
+        *v /= sum;
+    }
+}
+
+/// Causal self-attention with grouped-query attention (GQA).
+///
+/// q is [n, q_heads * d], k and v are [n, kv_heads * d].
+/// Returns [n, q_heads * d].
+///
+/// For each query head and each token t:
+///   1. score every earlier token s <= t: (q_t . k_s) / sqrt(d)
+///   2. softmax the scores into weights that sum to 1
+///   3. output = weighted sum of the v_s vectors
+///
+/// "Causal" means token t never looks at tokens after it.
+/// GQA means several query heads share one key/value head. Qwen2.5-0.5B
+/// has 14 query heads and 2 kv heads, so heads 0..6 read kv head 0 and
+/// heads 7..13 read kv head 1. This shrinks the KV cache by 7x later on.
+pub fn causal_attention(
+    q: &[f32],
+    k: &[f32],
+    v: &[f32],
+    n: usize,
+    q_heads: usize,
+    kv_heads: usize,
+    d: usize,
+) -> Vec<f32> {
+    assert_eq!(q.len(), n * q_heads * d);
+    assert_eq!(k.len(), n * kv_heads * d);
+    assert_eq!(v.len(), n * kv_heads * d);
+    let group = q_heads / kv_heads;
+    let scale = 1.0 / (d as f32).sqrt();
+    let q_stride = q_heads * d;
+    let kv_stride = kv_heads * d;
+
+    let mut out = vec![0.0f32; n * q_stride];
+    let mut scores = vec![0.0f32; n];
+    for h in 0..q_heads {
+        let kvh = h / group;
+        for t in 0..n {
+            let q_vec = &q[t * q_stride + h * d..t * q_stride + (h + 1) * d];
+            for s in 0..=t {
+                let k_vec = &k[s * kv_stride + kvh * d..s * kv_stride + (kvh + 1) * d];
+                scores[s] = dot(q_vec, k_vec) * scale;
+            }
+            softmax(&mut scores[..=t]);
+            let o = &mut out[t * q_stride + h * d..t * q_stride + (h + 1) * d];
+            for s in 0..=t {
+                let w = scores[s];
+                let v_vec = &v[s * kv_stride + kvh * d..s * kv_stride + (kvh + 1) * d];
+                for i in 0..d {
+                    o[i] += w * v_vec[i];
+                }
+            }
+        }
+    }
+    out
+}
+
+/// SiLU (also called swish): x * sigmoid(x). A smooth version of ReLU.
+#[inline]
+pub fn silu(x: f32) -> f32 {
+    x / (1.0 + (-x).exp())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: f32, b: f32, tol: f32) -> bool {
+        (a - b).abs() <= tol * (1.0 + b.abs())
+    }
+
+    #[test]
+    fn dot_matches_simple_loop_for_odd_lengths() {
+        for len in [0, 1, 7, 8, 9, 31, 64, 897] {
+            let a: Vec<f32> = (0..len).map(|i| (i as f32 * 0.37).sin()).collect();
+            let b: Vec<f32> = (0..len).map(|i| (i as f32 * 0.11).cos()).collect();
+            let expect: f64 = a.iter().zip(&b).map(|(x, y)| *x as f64 * *y as f64).sum();
+            assert!(close(dot(&a, &b), expect as f32, 1e-5), "len {len}");
+        }
+    }
+
+    #[test]
+    fn linear_matches_naive_triple_loop() {
+        // Big enough to take the multi-threaded path.
+        let (n, k, m) = (5, 130, 600);
+        let x: Vec<f32> = (0..n * k).map(|i| ((i * 7 % 13) as f32 - 6.0) / 10.0).collect();
+        let w: Vec<f32> = (0..m * k).map(|i| ((i * 5 % 11) as f32 - 5.0) / 10.0).collect();
+        let b: Vec<f32> = (0..m).map(|i| i as f32 / 100.0).collect();
+        let y = linear(&x, n, k, &w, m, Some(&b));
+        for r in 0..n {
+            for j in 0..m {
+                let mut s = b[j] as f64;
+                for c in 0..k {
+                    s += x[r * k + c] as f64 * w[j * k + c] as f64;
+                }
+                assert!(close(y[r * m + j], s as f32, 1e-5), "({r},{j})");
+            }
+        }
+    }
+
+    #[test]
+    fn rms_norm_gives_unit_rms_with_unit_weight() {
+        let x = vec![3.0, 4.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let y = rms_norm(&x, 4, &[1.0; 4], 0.0);
+        // Row 1: rms = sqrt((9+16)/4) = 2.5, so y = x / 2.5.
+        assert_eq!(&y[..4], &[1.2, 1.6, 0.0, 0.0]);
+        assert_eq!(&y[4..], &[1.0; 4]);
+    }
+
+    #[test]
+    fn rope_is_identity_at_position_zero_and_preserves_length() {
+        let d = 8;
+        let inv = rope_inv_freq(d, 10000.0);
+        let orig: Vec<f32> = (0..2 * d).map(|i| i as f32 - 3.0).collect();
+
+        let mut x = orig.clone();
+        apply_rope(&mut x, 1, 2, d, 0, &inv);
+        assert_eq!(x, orig);
+
+        let mut x = orig.clone();
+        apply_rope(&mut x, 1, 2, d, 17, &inv);
+        let norm = |v: &[f32]| v.iter().map(|a| a * a).sum::<f32>();
+        assert!(close(norm(&x[..d]), norm(&orig[..d]), 1e-5));
+        assert!(close(norm(&x[d..]), norm(&orig[d..]), 1e-5));
+        assert_ne!(x, orig);
+    }
+
+    #[test]
+    fn rope_scores_depend_only_on_relative_position() {
+        let d = 16;
+        let inv = rope_inv_freq(d, 10000.0);
+        let q: Vec<f32> = (0..d).map(|i| (i as f32).sin()).collect();
+        let k: Vec<f32> = (0..d).map(|i| (i as f32).cos()).collect();
+        let score = |pq: usize, pk: usize| {
+            let (mut q2, mut k2) = (q.clone(), k.clone());
+            apply_rope(&mut q2, 1, 1, d, pq, &inv);
+            apply_rope(&mut k2, 1, 1, d, pk, &inv);
+            dot(&q2, &k2)
+        };
+        assert!(close(score(5, 2), score(13, 10), 1e-4));
+        assert!(close(score(9, 9), score(0, 0), 1e-4));
+    }
+
+    #[test]
+    fn softmax_sums_to_one_and_survives_large_inputs() {
+        let mut x = vec![1000.0, 1001.0, 1002.0];
+        softmax(&mut x);
+        assert!(close(x.iter().sum(), 1.0, 1e-6));
+        assert!(x[2] > x[1] && x[1] > x[0]);
+    }
+
+    #[test]
+    fn attention_first_token_returns_its_own_value() {
+        // Token 0 can only attend to itself, so its output equals v_0.
+        let (n, d) = (3, 4);
+        let q: Vec<f32> = (0..n * 2 * d).map(|i| i as f32 * 0.1).collect();
+        let k: Vec<f32> = (0..n * d).map(|i| (i as f32).sin()).collect();
+        let v: Vec<f32> = (0..n * d).map(|i| i as f32).collect();
+        let out = causal_attention(&q, &k, &v, n, 2, 1, d);
+        // Both query heads share the single kv head.
+        assert_eq!(&out[0..d], &v[0..d]);
+        assert_eq!(&out[d..2 * d], &v[0..d]);
+    }
+
+    #[test]
+    fn attention_with_equal_scores_averages_values() {
+        // All-zero queries give every key the same score, so token t's
+        // output is the plain average of v_0..v_t.
+        let (n, d) = (4, 2);
+        let q = vec![0.0; n * d];
+        let k: Vec<f32> = (0..n * d).map(|i| i as f32).collect();
+        let v: Vec<f32> = (0..n * d).map(|i| i as f32).collect();
+        let out = causal_attention(&q, &k, &v, n, 1, 1, d);
+        // v rows: [0,1], [2,3], [4,5], [6,7]. Average of first 3 = [2,3].
+        assert!(close(out[2 * d], 2.0, 1e-6) && close(out[2 * d + 1], 3.0, 1e-6));
+    }
+
+    #[test]
+    fn silu_known_values() {
+        assert_eq!(silu(0.0), 0.0);
+        assert!(close(silu(1.0), 0.731_058_6, 1e-6));
+        assert!(silu(-20.0).abs() < 1e-7);
+    }
+}
