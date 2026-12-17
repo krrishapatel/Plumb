@@ -233,6 +233,25 @@ llama.cpp (build 12977) on the same model, converted to GGUF with its own script
 
 All in tokens per second. On the GPU, plumb's decode is 73 to 89% of llama.cpp's at matched settings, and prefill is 60 to 70%. On the CPU, llama.cpp's prefill is 5 to 8 times faster, for the same reason as PyTorch: its matmul uses Apple's matrix hardware. plumb decodes faster on the CPU when the 151936 x 896 output layer is kept in bf16. llama.cpp's CPU path is slow on bf16, and that one matrix is over a quarter of the model. Once it is quantized too, llama.cpp's CPU decode jumps to 60 tok/s.
 
+### Accuracy against llama.cpp
+
+The same check as the harness, pointed at llama.cpp: every engine runs the same token ids with float32 weights (llama.cpp gets an f32 GGUF), and each is scored by the largest gap between its next-token log-probabilities and float64's, over float64's 40 most likely tokens. Run `harness/vs_llamacpp.py --gguf <f32 gguf>` to reproduce.
+
+| tokens | PyTorch f32 | plumb CPU | plumb Metal | llama.cpp CPU, f32 cache | llama.cpp Metal, f32 cache | llama.cpp Metal, defaults |
+|---|---|---|---|---|---|---|
+| 8 | 2.2e-5 | 1.2e-5 | 1.2e-5 | 9.0e-4 | 9.0e-4 | 7.9e-3 |
+| 16 | 3.5e-5 | 1.5e-5 | 3.2e-5 | 9.2e-4 | 9.1e-4 | 6.0e-3 |
+| 17 | 4.0e-5 | 1.6e-5 | 4.4e-5 | 7.3e-4 | 1.0e-2 | 8.1e-3 |
+| 32 | 4.0e-5 | 1.5e-5 | 4.5e-5 | 4.8e-4 | 1.4e-2 | 1.0e-2 |
+| 64 | 6.0e-5 | 1.4e-5 | 4.0e-5 | 3.2e-4 | 1.3e-2 | 9.9e-3 |
+| 512 | 6.3e-5 | 1.1e-5 | 4.9e-5 | 8.2e-5 | 7.0e-3 | 8.7e-3 |
+
+The differences come from where each engine rounds:
+
+- **llama.cpp's default KV cache is f16.** That alone puts it around 1e-2. Switching the cache to f32 (`-ctk f32 -ctv f32`) brings the CPU to between 1.3 and 41 times PyTorch's error, closer on longer prompts. I have not traced the rest of that CPU gap.
+- **On Metal, the jump is at 17 tokens.** For a batch of more than 16 tokens, llama.cpp's Metal matrix multiply loads both the weights and the activations as f16 before multiplying, even for an f32 model. Its error goes from 9e-4 at 16 tokens to 1e-2 at 17 and stays there. plumb's tiled Metal kernel uses f32 matrix tiles, so its error stays near PyTorch's at every length. The same f16 step is behind llama.cpp issue [#33854](https://github.com/ggml-org/llama.cpp/issues/33854), where activations above f16's maximum of 65504 turn into inf and the model outputs garbage.
+- **Tokenizer.** Qwen's tokenizer normalizes text to Unicode NFC first. llama.cpp's BPE tokenizer skips that step ([#30747](https://github.com/ggml-org/llama.cpp/issues/30747)), so text with separate accent marks tokenizes differently: decomposed Korean (as macOS often stores file names) becomes 8 tokens instead of 3. On 4,040 fuzzed strings, 537 differed from Hugging Face, all from this one cause. plumb applies NFC and matches Hugging Face on all of its tokenizer tests.
+
 ## Limits
 
 - Only Qwen2 models. Llama 3.2 needs a small change (no q/k/v bias, different RoPE scaling).
