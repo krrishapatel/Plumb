@@ -13,6 +13,16 @@ const TOKENS: [u32; 15] = [
     785, 6722, 315, 9625, 374, 12095, 11, 323, 279, 6722, 315, 6323, 374, 26194, 13,
 ];
 
+/// GitHub's macOS runners are VMs with no GPU, so there is no Metal device to
+/// test on. Skip with a note there instead of failing; on a real Mac this is true.
+fn have_metal() -> bool {
+    let ok = metal::Device::system_default().is_some();
+    if !ok {
+        eprintln!("skipping: no Metal device on this machine");
+    }
+    ok
+}
+
 fn max_rel_diff(a: &[f32], b: &[f32]) -> f32 {
     let scale = a.iter().fold(0.0f32, |m, v| m.max(v.abs()));
     a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max) / scale
@@ -20,6 +30,9 @@ fn max_rel_diff(a: &[f32], b: &[f32]) -> f32 {
 
 #[test]
 fn gpu_matches_cpu_for_every_format() {
+    if !have_metal() {
+        return;
+    }
     let Some(dir) = common::find_model() else { return };
     for format in [Format::Bf16, Format::Q8, Format::Q4] {
         let model = Model::load(&dir, format).unwrap();
@@ -39,6 +52,9 @@ fn gpu_matches_cpu_for_every_format() {
 
 #[test]
 fn gpu_cached_decoding_matches_full_recompute() {
+    if !have_metal() {
+        return;
+    }
     let Some(dir) = common::find_model() else { return };
     let model = Model::load(&dir, Format::Bf16).unwrap();
     let vocab = model.cfg.vocab_size;

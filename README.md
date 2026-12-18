@@ -1,5 +1,7 @@
 # plumb
 
+[![CI](https://github.com/krrishapatel/Plumb/actions/workflows/ci.yml/badge.svg)](https://github.com/krrishapatel/Plumb/actions/workflows/ci.yml)
+
 An LLM inference engine written from scratch in Rust, checked against PyTorch at every layer.
 
 It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) on the CPU or on an Apple GPU with Metal. No ML framework is used: the tokenizer, sampling, KV cache, int8/int4 quantization, and every kernel are in `src/`, in about 3,700 lines of Rust and Metal counting comments and unit tests.

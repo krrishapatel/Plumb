@@ -21,3 +21,9 @@ codegen-units = 1
 [lints.rust]
 # The objc msg_send! macro checks a cfg our crate does not define.
 unexpected_cfgs = { level = "allow" }
+
+[lints.clippy]
+# New in clippy 1.100. The hot loops in ops.rs and weights.rs use chunks_exact
+# on purpose (and ops.rs reads its remainder), and every one of them is pinned
+# by the PyTorch harness and benchmarks, so they are not rewritten for style.
+chunks_exact_to_as_chunks = "allow"
