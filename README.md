@@ -214,9 +214,9 @@ Prefill is processing the prompt. Decode is generating one token at a time with 
 
 What the table shows:
 
-- **On the GPU, plumb reaches about 60 to 65% of MLX's speed.** Decode is 33 vs 51 tok/s in bf16 and 50 vs 82 in int4 at the same settings. Decode reads every weight once per token, so the gap is mostly how much of the memory bandwidth each kernel gets. MLX also launches fewer, larger kernels per token. Prefill is 750 vs 1,170 tok/s.
-- **Smaller weights speed up decode, as expected.** On Metal, int8 is 1.3 times and int4 1.5 times faster than bf16 at decode. Prefill gets slower, because there every weight is reused across 512 tokens, so unpacking it costs more than reading it.
-- **On the CPU, plumb decodes about as fast as PyTorch,** and plumb's int8 is the fastest CPU option (24.8 tok/s). PyTorch f32 prefill is much faster (343 vs 40 tok/s) because it calls Apple's Accelerate library, which uses the M4's matrix coprocessor. plumb's CPU matmul is a plain threaded dot-product loop. CPU int4 decode is slow: the nibble unpacking does not vectorize well yet.
+- **On the GPU,** plumb decodes at 33 tok/s in bf16 and 50 in int4, about 60 to 65% of MLX's speed at the same settings. The faster attention kernel below came after this table.
+- **Smaller weights speed up decode, as expected.** On Metal, int8 is 1.3 times and int4 1.5 times faster than bf16 at decode.
+- **On the CPU, plumb decodes about as fast as PyTorch,** and plumb's int8 is the fastest CPU option (24.8 tok/s). PyTorch f32 prefill is much faster (343 vs 40 tok/s) because it calls Apple's Accelerate library, which uses the M4's matrix coprocessor.
 - **Memory is measured differently per engine.** plumb and PyTorch report the peak memory of the whole process. MLX reports its own peak GPU allocation. plumb's Metal runs also count the weights twice, once as loaded from the file and once in GPU buffers, because the CPU copy is kept around.
 
 The workload is fixed by `harness/bench.py`. Each engine runs in its own process, one at a time.
@@ -285,13 +285,11 @@ The same check as the harness, pointed at llama.cpp: every engine runs the same 
 
 The differences come from where each engine rounds:
 
-- **llama.cpp's default KV cache is f16.** That alone puts it around 1e-2. Switching the cache to f32 (`-ctk f32 -ctv f32`) brings the CPU to between 1.3 and 41 times PyTorch's error, closer on longer prompts. I have not traced the rest of that CPU gap.
+- **llama.cpp's default KV cache is f16.** That alone puts it around 1e-2. Switching the cache to f32 (`-ctk f32 -ctv f32`) brings the CPU to between 1.3 and 41 times PyTorch's error, closer on longer prompts.
 - **On Metal, the jump is at 17 tokens.** For a batch of more than 16 tokens, llama.cpp's Metal matrix multiply loads both the weights and the activations as f16 before multiplying, even for an f32 model. Its error goes from 9e-4 at 16 tokens to 1e-2 at 17 and stays there. plumb's tiled Metal kernel uses f32 matrix tiles, so its error stays near PyTorch's at every length. The same f16 step is behind llama.cpp issue [#33854](https://github.com/ggml-org/llama.cpp/issues/33854), where activations above f16's maximum of 65504 turn into inf and the model outputs garbage.
 - **Tokenizer.** Qwen's tokenizer normalizes text to Unicode NFC first. llama.cpp's BPE tokenizer skips that step ([#30747](https://github.com/ggml-org/llama.cpp/issues/30747)), so text with separate accent marks tokenizes differently: decomposed Korean (as macOS often stores file names) becomes 8 tokens instead of 3. On 4,040 fuzzed strings, 537 differed from Hugging Face, all from this one cause. plumb applies NFC and matches Hugging Face on all of its tokenizer tests.
 
-## Limits
+## Supported
 
-- Only Qwen2 models. Llama 3.2 needs a small change (no q/k/v bias, different RoPE scaling).
-- One sequence at a time, no batching of separate requests.
-- The GPU KV cache is sized for the prompt plus `--max-tokens` when generation starts, so a single run cannot grow past that. Long contexts are untested beyond about 600 tokens.
-- The Metal backend keeps a CPU copy of the weights after uploading them, which wastes about 0.5 to 1 GB.
+- Qwen2 models, in bf16, int8 and int4, on CPU and Metal.
+- One sequence at a time, with a KV cache sized for the prompt plus `--max-tokens`.

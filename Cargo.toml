@@ -3,6 +3,7 @@ name = "plumb"
 version = "0.1.0"
 edition = "2024"
 description = "A small LLM inference engine written from scratch, checked layer by layer against PyTorch."
+license = "MIT"
 
 [dependencies]
 fancy-regex = "0.21.0"
