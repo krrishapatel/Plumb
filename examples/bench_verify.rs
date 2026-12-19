@@ -24,7 +24,7 @@ fn main() -> plumb::Result<()> {
     for n in 1..=8usize {
         let tokens: Vec<u32> = (0..n as u32).map(|i| 785 + i).collect();
         let mut times = Vec::new();
-        for i in 0..33 {
+        for i in 0..63 {
             let t0 = Instant::now();
             gpu.all_logits(&tokens)?;
             if i >= 3 {
@@ -33,11 +33,16 @@ fn main() -> plumb::Result<()> {
             gpu.truncate(base);
         }
         times.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let median = times[times.len() / 2];
+        // The minimum is the cost with nothing else competing for the GPU; the
+        // median shows how much a busy machine adds.
+        let (min, median) = (times[0], times[times.len() / 2]);
         if n == 1 {
-            one = median;
+            one = min;
         }
-        println!("n={n}  median {median:6.2} ms  ({:.2}x a one-token step)", median / one);
+        println!(
+            "n={n}  min {min:6.2} ms ({:.2}x a one-token step)  median {median:6.2} ms",
+            min / one
+        );
     }
     Ok(())
 }

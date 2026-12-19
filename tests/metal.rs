@@ -114,7 +114,7 @@ fn gpu_multi_token_pass_matches_single_steps() {
         let model = Model::load(&dir, format).unwrap();
         let vocab = model.cfg.vocab_size;
         let mut gpu = MetalEngine::new(&model, 64).unwrap();
-        for n in [2usize, 4, 8] {
+        for n in [2usize, 4, 5, 8] {
             gpu.reset();
             gpu.step(&TOKENS[..6], false, &mut |_, _, _| {}, None).unwrap();
             let together = gpu.step(&TOKENS[6..6 + n], true, &mut |_, _, _| {}, None).unwrap();

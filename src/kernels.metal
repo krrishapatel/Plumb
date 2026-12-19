@@ -288,7 +288,7 @@ kernel void attention(device const float* q [[buffer(0)]], device const float* k
 }
 
 // ---------------------------------------------------------------------------
-// Attention for generating one token (n = 1), split across the keys
+// Attention for generating tokens (1 to 8 new tokens), split across the keys
 // ("flash-decoding").
 //
 // The kernel above gives each head one simdgroup that walks every cached key
@@ -309,16 +309,19 @@ constant constexpr uint ATTN_SPLITS = 16;
 kernel void attention_decode(device const float* q [[buffer(0)]], device const float* kc [[buffer(1)]],
                              device const float* vc [[buffer(2)]], device float* out [[buffer(3)]],
                              constant AttnDims& d [[buffer(4)]],
-                             uint h [[threadgroup_position_in_grid]],
+                             uint2 tg [[threadgroup_position_in_grid]],
                              uint sg [[simdgroup_index_in_threadgroup]],
                              uint lane [[thread_index_in_simdgroup]]) {
+    // One threadgroup per (query head, new token). With several new tokens
+    // (a speculative check), token t may look at keys 0..start + t.
+    uint h = tg.x, t = tg.y;
     uint kvh = h / (d.q_heads / d.kv_heads);
-    uint pos = d.start;  // the one new token may look at keys 0..pos
+    uint pos = d.start + t;
 
     threadgroup float qs[HEAD_DIM];
     threadgroup float part_m[ATTN_SPLITS], part_l[ATTN_SPLITS];
     threadgroup float part_o[ATTN_SPLITS][HEAD_DIM];
-    device const float* qrow = q + h * HEAD_DIM;
+    device const float* qrow = q + (t * d.q_heads + h) * HEAD_DIM;
     if (sg == 0) {
         qs[lane] = qrow[lane];
         qs[lane + 32] = qrow[lane + 32];
@@ -371,7 +374,7 @@ kernel void attention_decode(device const float* q [[buffer(0)]], device const f
             r0 += part_o[i][lane] * w;
             r1 += part_o[i][lane + 32] * w;
         }
-        device float* orow = out + h * HEAD_DIM;
+        device float* orow = out + (t * d.q_heads + h) * HEAD_DIM;
         orow[lane] = r0 / total;
         orow[lane + 32] = r1 / total;
     }
@@ -607,7 +610,8 @@ kernel void matvec_q4(device const uchar* W [[buffer(0)]], device const float* x
 }
 
 // ---------------------------------------------------------------------------
-// Matrix-vector product for 2 to 8 tokens at once (speculative decoding).
+// Matrix-vector product for 5 to 8 tokens at once (speculative decoding).
+// (2 to 4 tokens use the small-batch kernel above, which measured faster there.)
 //
 // Checking k guessed tokens means one forward pass over k + 1 tokens. That
 // pass should cost about the same as a one-token step, because the weights

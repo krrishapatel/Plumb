@@ -40,6 +40,8 @@ const MV_SIMDGROUPS: u64 = 2;
 const ATTN_SPLITS: u64 = 16;
 /// Most tokens the matvecn_ kernels handle in one pass (MVN_TOKENS in kernels.metal).
 const MVN_TOKENS: usize = 8;
+/// Fewest tokens that use the matvecn_ kernels (see matmul_at).
+const MVN_MIN_TOKENS: usize = 5;
 const ROWS_PER_GROUP: u64 = 4;
 
 #[repr(C)]
@@ -490,10 +492,14 @@ impl<'a> Recorder<'a> {
 
     fn matmul_at(&self, w: &GpuWeight, x: &Buffer, x_offset: u64, y: &Buffer, bias: Option<&Buffer>, n: usize) {
         let tiled = n >= TILED_MIN_TOKENS;
-        // 2..=8 tokens (speculative decoding checks): matrix-vector kernels that
-        // read each weight once for all tokens. No f32 version; it uses matmul_.
-        let multi =
-            (2..=MVN_TOKENS).contains(&n) && w.format != Format::F32 && std::env::var_os("PLUMB_NO_MATVECN").is_none(); // for A/B benchmarks
+        // 5..=8 tokens (longer speculative checks): matrix-vector kernels that read
+        // each weight once for all tokens. For 2..=4 tokens the small-batch
+        // matmul_ kernels measured faster (examples/bench_verify, min of 60 runs:
+        // 4 tokens cost 1.51x a one-token step vs 2.18x), so they keep those.
+        // No f32 version; f32 uses matmul_. PLUMB_NO_MATVECN turns it off (A/B runs).
+        let multi = (MVN_MIN_TOKENS..=MVN_TOKENS).contains(&n)
+            && w.format != Format::F32
+            && std::env::var_os("PLUMB_NO_MATVECN").is_none();
         let kind = if n == 1 {
             "matvec_"
         } else if multi {
@@ -631,8 +637,10 @@ impl<'a> Recorder<'a> {
         start: usize,
         d: usize,
     ) {
-        // One new token: split each head's keys across ATTN_SPLITS simdgroups (see kernels.metal).
-        self.pipe(if n == 1 { "attention_decode" } else { "attention" });
+        // Up to MVN_TOKENS new tokens (decoding and speculative checks): split each
+        // head's keys across ATTN_SPLITS simdgroups (see kernels.metal).
+        let split = n <= MVN_TOKENS;
+        self.pipe(if split { "attention_decode" } else { "attention" });
         self.enc.set_buffer(0, Some(q), 0);
         self.enc.set_buffer(1, Some(kc), 0);
         self.enc.set_buffer(2, Some(vc), 0);
@@ -647,9 +655,11 @@ impl<'a> Recorder<'a> {
                 scale: 1.0 / (d as f32).sqrt(),
             },
         );
-        if n == 1 {
-            self.enc
-                .dispatch_thread_groups(MTLSize::new(qh as u64, 1, 1), MTLSize::new(32 * ATTN_SPLITS, 1, 1));
+        if split {
+            self.enc.dispatch_thread_groups(
+                MTLSize::new(qh as u64, n as u64, 1),
+                MTLSize::new(32 * ATTN_SPLITS, 1, 1),
+            );
         } else {
             self.enc
                 .dispatch_thread_groups(MTLSize::new(qh as u64, n as u64, 1), MTLSize::new(32, 1, 1));
