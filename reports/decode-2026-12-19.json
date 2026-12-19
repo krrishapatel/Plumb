@@ -1,0 +1,18 @@
+{
+  "note": "Apple M4 GPU, Qwen2.5-0.5B-Instruct, greedy, 128 generated tokens after the prompt. plumb before/after and llama.cpp (build 12977, llama-bench -d CTX -n 128) measured in the same session, best of 4 runs each, while the machine had other work running.",
+  "decode_tok_per_s": {
+    "512": {
+      "int4": {"plumb_before": 41.1, "plumb_after": 61.3, "llama.cpp": 58.9},
+      "int8": {"plumb_before": 41.7, "plumb_after": 46.5, "llama.cpp": 42.7},
+      "bf16": {"plumb_before": 31.7, "plumb_after": 36.3, "llama.cpp": 36.0}
+    },
+    "1024": {
+      "int4": {"plumb_before": 35.4, "plumb_after": 53.3, "llama.cpp": 58.5}
+    }
+  },
+  "lookup_decoding": {
+    "note": "int4, up to 200 new tokens, best of 3 runs; output identical to plain greedy in every run. Wall-clock speedups moved a lot between sessions on a busy machine; forward-pass counts do not.",
+    "code edit": {"plain_passes": 199, "lookup3": {"passes": 159, "kept": 40, "guessed": 84, "speedup": 1.22}},
+    "open question": {"plain_passes": 123, "lookup3": {"passes": 123, "kept": 3, "guessed": 30, "speedup": 0.73}}
+  }
+}

@@ -110,6 +110,9 @@ M=$(ls -d ~/.cache/huggingface/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots
 # chat with it (--device cpu or metal, --weights bf16, q8 or q4)
 cargo run --release -- generate --model $M --device metal --weights q4 --prompt "Explain a KV cache in one sentence."
 
+# speculative decoding by prompt lookup (greedy only; helps when the output repeats the input)
+cargo run --release -- generate --model $M --device metal --weights q4 --temperature 0 --lookup 3 --prompt "Add type hints to: def add(a, b): return a + b"
+
 # run every check: Rust tests, the layer-by-layer harness on both backends, generation vs Hugging Face
 ./scripts/check.sh
 
@@ -233,7 +236,39 @@ llama.cpp (build 12977) on the same model, converted to GGUF with its own script
 | CPU | int4 (Q4_0), bf16 embedding | 302 | 63 | 11.4 | 12.3 |
 | CPU | int4 (Q4_0), embedding quantized too (llama.cpp's default) | 321 | | 60.6 | |
 
-All in tokens per second. On the GPU, plumb's decode is 73 to 89% of llama.cpp's at matched settings, and prefill is 60 to 70%. On the CPU, llama.cpp's prefill is 5 to 8 times faster, for the same reason as PyTorch: its matmul uses Apple's matrix hardware. plumb decodes faster on the CPU when the 151936 x 896 output layer is kept in bf16. llama.cpp's CPU path is slow on bf16, and that one matrix is over a quarter of the model. Once it is quantized too, llama.cpp's CPU decode jumps to 60 tok/s.
+All in tokens per second, measured before the decode attention change in the next section. On the GPU, plumb's decode was 73 to 89% of llama.cpp's at matched settings, and prefill is 60 to 70%. On the CPU, llama.cpp's prefill is 5 to 8 times faster, for the same reason as PyTorch: its matmul uses Apple's matrix hardware. plumb decodes faster on the CPU when the 151936 x 896 output layer is kept in bf16. llama.cpp's CPU path is slow on bf16, and that one matrix is over a quarter of the model. Once it is quantized too, llama.cpp's CPU decode jumps to 60 tok/s.
+
+### Faster decoding
+
+The gap to llama.cpp on the GPU was mostly attention. When generating one token, the attention kernel gave each of the 14 query heads a single simdgroup that walked every cached key in order. That is 14 simdgroups on the whole GPU, each running a long chain of dependent loads, and at a few hundred tokens of context it took about half of every decode step (decode ran 72 tok/s with an 8-token prompt and 39 with a 512-token one).
+
+Now each head's keys are split across 16 simdgroups ("flash-decoding"). Each keeps its own running max, sum and output, exactly like the online softmax already did between blocks of keys, and the partial results are merged with the same exp(max - overall max) correction. Only the order of the additions changes. A test checks cached decoding at positions 600 to 608, where every simdgroup handles several blocks, against a full recompute; with the merge deliberately broken it fails with an error of 0.27.
+
+![Decode speed before and after, and llama.cpp](docs/decode-speed.png)
+
+Same session, best of 4 runs each, 128 generated tokens (raw numbers in [`reports/decode-2026-12-19.json`](reports/decode-2026-12-19.json), chart from `harness/plot_decode.py`). The machine had other work running, so single runs moved a lot; all three engines were measured under the same conditions.
+
+| weights, context | plumb before | plumb now | llama.cpp |
+|---|---|---|---|
+| int4, 512 | 41.1 | 61.3 | 58.9 |
+| int8, 512 | 41.7 | 46.5 | 42.7 |
+| bf16, 512 | 31.7 | 36.3 | 36.0 |
+| int4, 1024 | 35.4 | 53.3 | 58.5 |
+
+At 512 tokens of context plumb now matches llama.cpp's decode speed at matched settings. At 1024 it is at 91%.
+
+### Speculative decoding by prompt lookup
+
+`--lookup K` (with `--temperature 0`) guesses up to K next tokens by finding the last few tokens earlier in the text and copying what followed. The last chosen token and the guesses go through one forward pass; every guess the model agrees with is kept, the first disagreement is replaced by the model's own choice, and the KV cache is rolled back past the rest. The output is the same as plain greedy decoding, token for token: a guess is kept only if it equals what the model would have picked anyway, and the benchmark confirmed identical output on every run.
+
+There is no smaller Qwen2.5 model to draft with, so the guesses come from the text itself. That helps when the output repeats the input:
+
+| prompt (int4, 200 new tokens max) | forward passes, plain | forward passes, `--lookup 3` | guesses kept | wall clock |
+|---|---|---|---|---|
+| add type hints to a given function | 199 | 159 | 40 of 84 | 1.22x faster |
+| explain why the sky is blue | 123 | 123 | 3 of 30 | 0.73x (slower) |
+
+When the guesses are wrong, each check still costs more than a one-token step, so open-ended text gets slower; it is off by default. Checking several tokens at once needed attention that is fast for more than one new token (the split kernel above now covers 1 to 8) and matrix kernels that read each weight once for all of them. `examples/bench_verify` times passes of 1 to 8 tokens; with those changes a 4-token pass costs about 1.5 one-token steps. The wall-clock numbers moved by 20% or more between runs on a busy machine; the pass counts do not.
 
 ### Accuracy against llama.cpp
 
