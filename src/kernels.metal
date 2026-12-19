@@ -288,6 +288,96 @@ kernel void attention(device const float* q [[buffer(0)]], device const float* k
 }
 
 // ---------------------------------------------------------------------------
+// Attention for generating one token (n = 1), split across the keys
+// ("flash-decoding").
+//
+// The kernel above gives each head one simdgroup that walks every cached key
+// in order. With 14 heads that is only 14 simdgroups on the whole GPU, and
+// each one runs a long chain of dependent loads, so at a few hundred tokens of
+// context attention took about half of every decode step.
+//
+// Here each head gets ATTN_SPLITS simdgroups. Simdgroup s takes key blocks
+// s, s + ATTN_SPLITS, s + 2 * ATTN_SPLITS, ... and keeps its own running max,
+// sum and output, exactly like the kernel above. Then the partial results are
+// merged: each is rescaled by exp(its max - overall max), the same correction
+// the online softmax already uses between blocks. Only the order of the adds
+// changes.
+// ---------------------------------------------------------------------------
+
+constant constexpr uint ATTN_SPLITS = 16;
+
+kernel void attention_decode(device const float* q [[buffer(0)]], device const float* kc [[buffer(1)]],
+                             device const float* vc [[buffer(2)]], device float* out [[buffer(3)]],
+                             constant AttnDims& d [[buffer(4)]],
+                             uint h [[threadgroup_position_in_grid]],
+                             uint sg [[simdgroup_index_in_threadgroup]],
+                             uint lane [[thread_index_in_simdgroup]]) {
+    uint kvh = h / (d.q_heads / d.kv_heads);
+    uint pos = d.start;  // the one new token may look at keys 0..pos
+
+    threadgroup float qs[HEAD_DIM];
+    threadgroup float part_m[ATTN_SPLITS], part_l[ATTN_SPLITS];
+    threadgroup float part_o[ATTN_SPLITS][HEAD_DIM];
+    device const float* qrow = q + h * HEAD_DIM;
+    if (sg == 0) {
+        qs[lane] = qrow[lane];
+        qs[lane + 32] = qrow[lane + 32];
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    float m = -INFINITY, l = 0;
+    float o0 = 0, o1 = 0;
+    for (uint c = sg * 32; c <= pos; c += 32 * ATTN_SPLITS) {
+        uint s = c + lane;
+        float score = -INFINITY;
+        if (s <= pos) {
+            device const float4* k4 = (device const float4*)(kc + s * d.kv_stride + kvh * HEAD_DIM);
+            threadgroup const float4* q4 = (threadgroup const float4*)qs;
+            float acc = 0;
+            for (uint i = 0; i < HEAD_DIM / 4; i++) acc += dot(q4[i], k4[i]);
+            score = acc * d.scale;
+        }
+        float m_new = max(m, simd_max(score));
+        float correction = exp(m - m_new);
+        float e = (s <= pos) ? exp(score - m_new) : 0.0f;
+        l = l * correction + simd_sum(e);
+        o0 *= correction;
+        o1 *= correction;
+        uint count = min(32u, pos + 1 - c);
+        for (uint j = 0; j < count; j++) {
+            float p = simd_shuffle(e, j);
+            device const float* v = vc + (c + j) * d.kv_stride + kvh * HEAD_DIM;
+            o0 += p * v[lane];
+            o1 += p * v[lane + 32];
+        }
+        m = m_new;
+    }
+    if (lane == 0) {
+        part_m[sg] = m;
+        part_l[sg] = l;
+    }
+    part_o[sg][lane] = o0;
+    part_o[sg][lane + 32] = o1;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    if (sg == 0) {
+        float big = -INFINITY;
+        for (uint i = 0; i < ATTN_SPLITS; i++) big = max(big, part_m[i]);
+        float total = 0, r0 = 0, r1 = 0;
+        for (uint i = 0; i < ATTN_SPLITS; i++) {
+            // A simdgroup that saw no keys has m = -inf and l = 0; its weight is exp(-inf) = 0.
+            float w = (part_l[i] > 0) ? exp(part_m[i] - big) : 0.0f;
+            total += part_l[i] * w;
+            r0 += part_o[i][lane] * w;
+            r1 += part_o[i][lane + 32] * w;
+        }
+        device float* orow = out + h * HEAD_DIM;
+        orow[lane] = r0 / total;
+        orow[lane + 32] = r1 / total;
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Elementwise.
 // ---------------------------------------------------------------------------
 
@@ -514,4 +604,122 @@ kernel void matvec_q4(device const uchar* W [[buffer(0)]], device const float* x
         }
     }
     MATVEC_STORE(1.0f)
+}
+
+// ---------------------------------------------------------------------------
+// Matrix-vector product for 2 to 8 tokens at once (speculative decoding).
+//
+// Checking k guessed tokens means one forward pass over k + 1 tokens. That
+// pass should cost about the same as a one-token step, because the weights
+// are read once and only the arithmetic grows. The small-batch kernel above
+// does reuse each weight across tokens, but it re-reads the inputs for every
+// output row and loads 4 bytes at a time, so its cost grew almost linearly
+// with the token count (4 tokens took 2.3x a one-token step).
+//
+// These kernels keep the one-token layout: 16-byte weight loads and 4 rows
+// per simdgroup, so every input load is shared by 4 rows. The packed weights
+// for the 4 rows stay in registers while the kernel loops over the tokens,
+// and are unpacked again per token (cheap arithmetic, no extra memory reads).
+// ---------------------------------------------------------------------------
+
+constant constexpr uint MVN_TOKENS = 8;
+
+#define MATVECN_SETUP                                                          \
+    uint row0 = (tg * MV_SIMDGROUPS + sg) * MV_ROWS;                           \
+    if (row0 >= d.m) return;                                                   \
+    uint nt = min(d.n, MVN_TOKENS);                                            \
+    float acc[MV_ROWS][MVN_TOKENS];                                            \
+    for (uint r = 0; r < MV_ROWS; r++)                                         \
+        for (uint t = 0; t < MVN_TOKENS; t++) acc[r][t] = 0;
+
+#define MATVECN_STORE(SCALE_EXPR)                                              \
+    for (uint r = 0; r < MV_ROWS; r++) {                                       \
+        uint row = row0 + r;                                                   \
+        if (row >= d.m) break;                                                 \
+        for (uint t = 0; t < nt; t++) {                                        \
+            float s = simd_sum(acc[r][t]) * (SCALE_EXPR);                      \
+            if (lane == 0) y[t * d.m + row] = s + (d.has_bias ? bias[row] : 0.0f); \
+        }                                                                      \
+    }
+
+kernel void matvecn_bf16(device const ushort* W [[buffer(0)]], device const float* x [[buffer(1)]],
+                         device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],
+                         constant MatDims& d [[buffer(4)]], device const float* scales [[buffer(5)]],
+                         uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                         uint lane [[thread_index_in_simdgroup]]) {
+    MATVECN_SETUP
+    for (uint i = lane * 8; i < d.k; i += 256) {
+        uint4 w[MV_ROWS];
+        for (uint r = 0; r < MV_ROWS; r++)
+            w[r] = (row0 + r < d.m) ? *(device const uint4*)(W + (row0 + r) * d.k + i) : uint4(0);
+        for (uint t = 0; t < nt; t++) {
+            float4 xa = *(device const float4*)(x + t * d.k + i), xb = *(device const float4*)(x + t * d.k + i + 4);
+            for (uint r = 0; r < MV_ROWS; r++) {
+                float4 wa = float4(as_type<float>(w[r].x << 16), as_type<float>(w[r].x & 0xffff0000u),
+                                   as_type<float>(w[r].y << 16), as_type<float>(w[r].y & 0xffff0000u));
+                float4 wb = float4(as_type<float>(w[r].z << 16), as_type<float>(w[r].z & 0xffff0000u),
+                                   as_type<float>(w[r].w << 16), as_type<float>(w[r].w & 0xffff0000u));
+                acc[r][t] += dot(wa, xa) + dot(wb, xb);
+            }
+        }
+    }
+    MATVECN_STORE(1.0f)
+}
+
+kernel void matvecn_q8(device const char* W [[buffer(0)]], device const float* x [[buffer(1)]],
+                       device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],
+                       constant MatDims& d [[buffer(4)]], device const float* scales [[buffer(5)]],
+                       uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                       uint lane [[thread_index_in_simdgroup]]) {
+    MATVECN_SETUP
+    for (uint i = lane * 16; i < d.k; i += 512) {
+        char4 w[MV_ROWS][4];
+        for (uint r = 0; r < MV_ROWS; r++) {
+            device const char4* p = (device const char4*)(W + (row0 + r) * d.k + i);
+            for (uint j = 0; j < 4; j++) w[r][j] = (row0 + r < d.m) ? p[j] : char4(0);
+        }
+        for (uint t = 0; t < nt; t++) {
+            device const float4* xt = (device const float4*)(x + t * d.k + i);
+            float4 x0 = xt[0], x1 = xt[1], x2 = xt[2], x3 = xt[3];
+            for (uint r = 0; r < MV_ROWS; r++)
+                acc[r][t] += dot(float4(w[r][0]), x0) + dot(float4(w[r][1]), x1) +
+                             dot(float4(w[r][2]), x2) + dot(float4(w[r][3]), x3);
+        }
+    }
+    MATVECN_STORE(scales[row])
+}
+
+kernel void matvecn_q4(device const uchar* W [[buffer(0)]], device const float* x [[buffer(1)]],
+                       device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],
+                       constant MatDims& d [[buffer(4)]], device const float* scales [[buffer(5)]],
+                       uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                       uint lane [[thread_index_in_simdgroup]]) {
+    MATVECN_SETUP
+    uint groups = d.k / Q4_GROUP;
+    for (uint g = lane; g < groups; g += 32) {
+        uint4 b[MV_ROWS];
+        float sc[MV_ROWS];
+        for (uint r = 0; r < MV_ROWS; r++) {
+            bool ok = row0 + r < d.m;
+            b[r] = ok ? *(device const uint4*)(W + ((row0 + r) * groups + g) * (Q4_GROUP / 2)) : uint4(0);
+            sc[r] = ok ? scales[(row0 + r) * groups + g] : 0.0f;
+        }
+        for (uint t = 0; t < nt; t++) {
+            device const float4* xg = (device const float4*)(x + t * d.k + g * Q4_GROUP);
+            float4 xs[8];
+            for (uint j = 0; j < 8; j++) xs[j] = xg[j];
+            for (uint r = 0; r < MV_ROWS; r++) {
+                uint words[4] = {b[r].x, b[r].y, b[r].z, b[r].w};
+                float part = 0;
+                for (uint j = 0; j < 4; j++) {
+                    uint v = words[j];
+                    float4 lo = float4(float(v & 15), float((v >> 8) & 15), float((v >> 16) & 15), float((v >> 24) & 15));
+                    float4 hi = float4(float((v >> 4) & 15), float((v >> 12) & 15), float((v >> 20) & 15), float(v >> 28));
+                    part += dot(lo - 8.0f, xs[j]) + dot(hi - 8.0f, xs[j + 4]);
+                }
+                acc[r][t] += part * sc[r];
+            }
+        }
+    }
+    MATVECN_STORE(1.0f)
 }

@@ -70,6 +70,12 @@ impl Sampler {
         Self::new(0.0, 0, 1.0, 0)
     }
 
+    /// True if `sample` is deterministic (always the top logit after the
+    /// repetition penalty), which speculative decoding needs.
+    pub fn is_greedy(&self) -> bool {
+        self.temperature <= 0.0
+    }
+
     /// Choose the next token. `history` is every token so far (prompt and
     /// generated); it is only used by the repetition penalty.
     pub fn sample(&mut self, logits: &[f32], history: &[u32]) -> u32 {

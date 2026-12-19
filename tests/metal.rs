@@ -74,3 +74,58 @@ fn gpu_cached_decoding_matches_full_recompute() {
         assert!(d < 1e-4, "position {pos}: cached logits differ by {d}");
     }
 }
+
+/// One-token attention splits each head's keys across 16 simdgroups of 32
+/// keys (see `attention_decode`). Past 512 cached tokens every simdgroup
+/// handles several blocks and their partial softmaxes are merged, so check
+/// cached decoding there against a full recompute.
+#[test]
+fn gpu_long_context_decoding_matches_full_recompute() {
+    if !have_metal() {
+        return;
+    }
+    let Some(dir) = common::find_model() else { return };
+    let model = Model::load(&dir, Format::Bf16).unwrap();
+    let vocab = model.cfg.vocab_size;
+    let tokens: Vec<u32> = TOKENS.iter().cycle().take(608).copied().collect();
+    let mut gpu = MetalEngine::new(&model, 640).unwrap();
+    let full = gpu.forward_all(&tokens).unwrap();
+
+    gpu.reset();
+    gpu.step(&tokens[..600], false, &mut |_, _, _| {}, None).unwrap();
+    for (i, &t) in tokens[600..].iter().enumerate() {
+        let pos = 600 + i;
+        let got = gpu.step(&[t], true, &mut |_, _, _| {}, None).unwrap();
+        let d = max_rel_diff(&full[pos * vocab..(pos + 1) * vocab], &got);
+        assert!(d < 1e-4, "position {pos}: cached logits differ by {d}");
+    }
+}
+
+/// Speculative decoding checks several guessed tokens in one pass, which uses
+/// the matvecn_ kernels for 2..=8 tokens. Those logits must match feeding the
+/// same tokens one at a time.
+#[test]
+fn gpu_multi_token_pass_matches_single_steps() {
+    if !have_metal() {
+        return;
+    }
+    let Some(dir) = common::find_model() else { return };
+    for format in [Format::Bf16, Format::Q8, Format::Q4] {
+        let model = Model::load(&dir, format).unwrap();
+        let vocab = model.cfg.vocab_size;
+        let mut gpu = MetalEngine::new(&model, 64).unwrap();
+        for n in [2usize, 4, 8] {
+            gpu.reset();
+            gpu.step(&TOKENS[..6], false, &mut |_, _, _| {}, None).unwrap();
+            let together = gpu.step(&TOKENS[6..6 + n], true, &mut |_, _, _| {}, None).unwrap();
+
+            gpu.reset();
+            gpu.step(&TOKENS[..6], false, &mut |_, _, _| {}, None).unwrap();
+            for (i, &t) in TOKENS[6..6 + n].iter().enumerate() {
+                let one = gpu.step(&[t], true, &mut |_, _, _| {}, None).unwrap();
+                let d = max_rel_diff(&one, &together[i * vocab..(i + 1) * vocab]);
+                assert!(d < 1e-4, "{format:?} n={n} token {i}: multi-token pass differs by {d}");
+            }
+        }
+    }
+}

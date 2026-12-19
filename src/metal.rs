@@ -36,6 +36,10 @@ const TILED_MIN_TOKENS: usize = 16;
 const TILE: u64 = 32;
 const MV_ROWS: u64 = 4;
 const MV_SIMDGROUPS: u64 = 2;
+/// Simdgroups per head in the one-token attention kernel (ATTN_SPLITS in kernels.metal).
+const ATTN_SPLITS: u64 = 16;
+/// Most tokens the matvecn_ kernels handle in one pass (MVN_TOKENS in kernels.metal).
+const MVN_TOKENS: usize = 8;
 const ROWS_PER_GROUP: u64 = 4;
 
 #[repr(C)]
@@ -204,6 +208,10 @@ impl MetalEngine {
             "rope",
             "copy_rows",
             "attention",
+            "attention_decode",
+            "matvecn_bf16",
+            "matvecn_q8",
+            "matvecn_q4",
             "silu_mul",
             "add_in_place",
         ] {
@@ -408,6 +416,18 @@ impl Engine for MetalEngine {
     fn next_logits(&mut self, tokens: &[u32]) -> Result<Vec<f32>> {
         self.step(tokens, false, &mut |_, _, _| {}, None)
     }
+
+    fn all_logits(&mut self, tokens: &[u32]) -> Result<Vec<f32>> {
+        self.step(tokens, true, &mut |_, _, _| {}, None)
+    }
+
+    fn cached_len(&self) -> usize {
+        self.len
+    }
+
+    fn truncate(&mut self, len: usize) {
+        self.len = self.len.min(len);
+    }
 }
 
 /// Records kernel launches into a command buffer. `sync` submits what is
@@ -470,8 +490,14 @@ impl<'a> Recorder<'a> {
 
     fn matmul_at(&self, w: &GpuWeight, x: &Buffer, x_offset: u64, y: &Buffer, bias: Option<&Buffer>, n: usize) {
         let tiled = n >= TILED_MIN_TOKENS;
+        // 2..=8 tokens (speculative decoding checks): matrix-vector kernels that
+        // read each weight once for all tokens. No f32 version; it uses matmul_.
+        let multi =
+            (2..=MVN_TOKENS).contains(&n) && w.format != Format::F32 && std::env::var_os("PLUMB_NO_MATVECN").is_none(); // for A/B benchmarks
         let kind = if n == 1 {
             "matvec_"
+        } else if multi {
+            "matvecn_"
         } else if tiled {
             "matmul_tiled_"
         } else {
@@ -500,7 +526,7 @@ impl<'a> Recorder<'a> {
         );
         // The kernels always declare a scales buffer; bind something valid.
         self.enc.set_buffer(5, Some(w.scales.as_ref().unwrap_or(y)), 0);
-        if n == 1 {
+        if n == 1 || multi {
             let rows_per_group = MV_ROWS * MV_SIMDGROUPS;
             let groups = MTLSize::new((w.rows as u64).div_ceil(rows_per_group), 1, 1);
             self.enc
@@ -605,7 +631,8 @@ impl<'a> Recorder<'a> {
         start: usize,
         d: usize,
     ) {
-        self.pipe("attention");
+        // One new token: split each head's keys across ATTN_SPLITS simdgroups (see kernels.metal).
+        self.pipe(if n == 1 { "attention_decode" } else { "attention" });
         self.enc.set_buffer(0, Some(q), 0);
         self.enc.set_buffer(1, Some(kc), 0);
         self.enc.set_buffer(2, Some(vc), 0);
@@ -620,8 +647,13 @@ impl<'a> Recorder<'a> {
                 scale: 1.0 / (d as f32).sqrt(),
             },
         );
-        self.enc
-            .dispatch_thread_groups(MTLSize::new(qh as u64, n as u64, 1), MTLSize::new(32, 1, 1));
+        if n == 1 {
+            self.enc
+                .dispatch_thread_groups(MTLSize::new(qh as u64, 1, 1), MTLSize::new(32 * ATTN_SPLITS, 1, 1));
+        } else {
+            self.enc
+                .dispatch_thread_groups(MTLSize::new(qh as u64, n as u64, 1), MTLSize::new(32, 1, 1));
+        }
     }
 
     fn silu_mul(&self, gate: &Buffer, up: &Buffer, out: &Buffer, len: usize) {

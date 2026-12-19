@@ -13,6 +13,8 @@
 //!         --no-cache          recompute everything each step (CPU only, for benchmarks)
 //!         --device D          cpu (default) or metal
 //!         --json              print ids and timings as JSON instead of text
+//!         --lookup K          speculative decoding by prompt lookup, guessing up to K
+//!                             tokens per step (needs --temperature 0; output unchanged)
 //!         --tokens-file F --prompt-tokens N
 //!                             use the first N ids of a token file as the prompt (benchmarks)
 //!
@@ -35,7 +37,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use plumb::generate::{CpuEngine, chat_prompt, generate, peak_rss_bytes};
+use plumb::generate::{CpuEngine, Engine, Stats, chat_prompt, generate, generate_lookup, peak_rss_bytes};
 use plumb::model::Model;
 use plumb::sampler::Sampler;
 use plumb::tokenizer::{StreamDecoder, Tokenizer};
@@ -149,16 +151,22 @@ fn cmd_generate(flags: &HashMap<String, String>) -> Result<()> {
             stdout.flush().ok();
         }
     };
-    let (out, stats) = match flags.get("device").map_or("cpu", String::as_str) {
-        "cpu" => {
-            let mut engine = CpuEngine::new(&model, !flags.contains_key("no-cache"));
-            generate(&mut engine, &ids, max_new, &mut sampler, &stop, &mut on_token)?
+    let lookup: usize = get(flags, "lookup", 0);
+    let mut run = |engine: &mut dyn Engine| -> Result<(Vec<u32>, Stats)> {
+        if lookup > 0 {
+            generate_lookup(engine, &ids, max_new, lookup, &mut sampler, &stop, &mut on_token)
+        } else {
+            generate(engine, &ids, max_new, &mut sampler, &stop, &mut on_token)
         }
+    };
+    let (out, stats) = match flags.get("device").map_or("cpu", String::as_str) {
+        "cpu" => run(&mut CpuEngine::new(&model, !flags.contains_key("no-cache")))?,
         #[cfg(target_os = "macos")]
         "metal" => {
-            let mut engine = plumb::metal::MetalEngine::new(&model, ids.len() + max_new)?;
+            // Speculative steps feed up to 1 + K tokens past the last kept one.
+            let mut engine = plumb::metal::MetalEngine::new(&model, ids.len() + max_new + lookup + 1)?;
             drop(model); // the GPU has its own copy now
-            generate(&mut engine, &ids, max_new, &mut sampler, &stop, &mut on_token)?
+            run(&mut engine)?
         }
         other => return Err(format!("unknown device {other}").into()),
     };
@@ -176,6 +184,9 @@ fn cmd_generate(flags: &HashMap<String, String>) -> Result<()> {
                 "decode_tok_per_s": stats.decode_tok_per_s(),
                 "peak_rss_mb": peak_rss_bytes() as f64 / 1e6,
                 "kv_cache_mb": kv_bytes as f64 / 1e6,
+                "drafted": stats.drafted,
+                "accepted": stats.accepted,
+                "decode_steps": stats.decode_steps,
             })
         );
     } else {
@@ -188,6 +199,12 @@ fn cmd_generate(flags: &HashMap<String, String>) -> Result<()> {
             stats.decode_tok_per_s(),
             peak_rss_bytes() as f64 / 1e6
         );
+        if lookup > 0 {
+            eprintln!(
+                "lookup: {} of {} guessed tokens kept | {} forward passes for {} tokens",
+                stats.accepted, stats.drafted, stats.decode_steps, stats.generated
+            );
+        }
     }
     Ok(())
 }
