@@ -1,5 +1,7 @@
 # plumb
 
+**An AI engine built from scratch.**
+
 [![CI](https://github.com/krrishapatel/Plumb/actions/workflows/ci.yml/badge.svg)](https://github.com/krrishapatel/Plumb/actions/workflows/ci.yml)
 
 An LLM inference engine written from scratch in Rust, checked against PyTorch at every layer.
