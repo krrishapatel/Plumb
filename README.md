@@ -1,5 +1,7 @@
 # plumb
 
+**An AI engine built from scratch.**
+
 [![CI](https://github.com/krrishapatel/Plumb/actions/workflows/ci.yml/badge.svg)](https://github.com/krrishapatel/Plumb/actions/workflows/ci.yml)
 
 An LLM inference engine written from scratch in Rust, checked against PyTorch at every layer.
@@ -54,7 +56,7 @@ I started with only end to end and a fixed tolerance. It broke on a longer promp
 
 **Huge activations in Qwen.** On a 59-token prompt, plumb's end-to-end error jumped 26x at layer 21. The attention and MLP outputs in that layer were fine. The jump was at the residual add. At token 0, dimension 62, the residual stream holds about 1657. Layer 21's MLP outputs about -1617 at the same spot, and the sum is about 40. Both plumb and PyTorch carry about 0.004 of normal rounding error on each of those big numbers. Next to 40, that is a large relative error. PyTorch's two errors happened to cancel; plumb's did not. This pattern (a few huge values in the residual stream that later layers cancel) is a known behavior of LLMs, often called massive activations. It is why the isolated mode exists: it separates "this layer is wrong" from "this layer inherited error from earlier".
 
-**A real precision problem in my RMSNorm.** Once the isolated mode was in place, it showed my RMSNorm was up to 14x less accurate than PyTorch's. I was adding up 896 squares in one float32 running sum. When one square is 2.7 million, the small squares added after it lose their low bits. Summing in float64 fixed it. llama.cpp does the same thing in its RMSNorm.
+**Precision in RMSNorm.** The isolated mode also shows why RMSNorm needs care. It adds up 896 squares, and when one square is 2.7 million, the small squares added after it lose their low bits in float32. plumb sums them in float64, as llama.cpp does.
 
 ### Current results
 
@@ -307,7 +309,7 @@ There is no smaller Qwen2.5 model to draft with, so the guesses come from the te
 | add type hints to a given function | 199 | 159 | 40 of 84 | 1.22x faster |
 | explain why the sky is blue | 123 | 123 | 3 of 30 | 0.73x (slower) |
 
-When the guesses are wrong, each check still costs more than a one-token step, so open-ended text gets slower; it is off by default. Checking several tokens at once needed attention that is fast for more than one new token (the split kernel above now covers 1 to 8) and matrix kernels that read each weight once for all of them. `examples/bench_verify` times passes of 1 to 8 tokens; with those changes a 4-token pass costs about 1.5 one-token steps. The wall-clock numbers moved by 20% or more between runs on a busy machine; the pass counts do not.
+Each check costs more than a one-token step, so this is for output that repeats its input, and it is off by default. Checking several tokens at once needed attention that is fast for more than one new token (the split kernel above now covers 1 to 8) and matrix kernels that read each weight once for all of them. `examples/bench_verify` times passes of 1 to 8 tokens; with those changes a 4-token pass costs about 1.5 one-token steps. The wall-clock numbers moved by 20% or more between runs on a busy machine; the pass counts do not.
 
 ### Accuracy against llama.cpp
 
