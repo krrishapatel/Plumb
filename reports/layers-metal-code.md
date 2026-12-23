@@ -1,4 +1,4 @@
-plumb device: metal, weights: bf16
+Model: Qwen/Qwen2.5-0.5B-Instruct. plumb device: metal, weights: bf16
 Prompt: `def fibonacci(n):
     if n < 2:
         return n

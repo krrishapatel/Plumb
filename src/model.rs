@@ -1,11 +1,11 @@
-//! The Qwen2 transformer, put together from the pieces in ops.rs.
+//! The Qwen2 and Llama transformer, put together from the pieces in ops.rs.
 //!
 //! One forward pass, for a list of token ids:
 //!
 //!   x = embedding rows for each token              [n, hidden]
-//!   for each of the 24 layers:
+//!   for each layer (24 in Qwen2.5-0.5B, 30 in SmolLM2-135M):
 //!       h = RMSNorm(x)
-//!       q, k, v = three linear projections of h    (with bias, a Qwen detail)
+//!       q, k, v = three linear projections of h    (with bias in Qwen, without in Llama)
 //!       rotate q and k with RoPE
 //!       a = causal attention(q, k, v)
 //!       x = x + o_proj(a)                          (residual add)
@@ -27,11 +27,12 @@ use crate::weights::{Format, Weight};
 pub struct Layer {
     pub input_norm: Vec<f32>,
     pub q_w: Weight,
-    pub q_b: Vec<f32>,
+    /// The biases are None for Llama-style models.
+    pub q_b: Option<Vec<f32>>,
     pub k_w: Weight,
-    pub k_b: Vec<f32>,
+    pub k_b: Option<Vec<f32>>,
     pub v_w: Weight,
-    pub v_b: Vec<f32>,
+    pub v_b: Option<Vec<f32>>,
     pub o_w: Weight,
     pub post_norm: Vec<f32>,
     pub gate_w: Weight,
@@ -134,6 +135,18 @@ impl Model {
             Ok(Weight::new(get(name, &[rows, cols])?, rows, cols, f))
         };
 
+        // Qwen has a bias on q, k and v and Llama has none, so read it if the
+        // family has one. A missing bias in a Qwen file is still an error.
+        let bias = |name: &str, len: usize| -> Result<Option<Vec<f32>>> {
+            if cfg.model_type != "qwen2" {
+                return match st.info(name) {
+                    Some(_) => Err(format!("{name}: a Llama model with biases is not supported").into()),
+                    None => Ok(None),
+                };
+            }
+            get(name, &[len]).map(Some)
+        };
+
         let embed = mat("model.embed_tokens.weight", cfg.vocab_size, h, embed_format)?;
         let mut layers = Vec::with_capacity(cfg.num_hidden_layers);
         for i in 0..cfg.num_hidden_layers {
@@ -141,11 +154,11 @@ impl Model {
             layers.push(Layer {
                 input_norm: get(&format!("{p}.input_layernorm.weight"), &[h])?,
                 q_w: mat(&format!("{p}.self_attn.q_proj.weight"), h, h, format)?,
-                q_b: get(&format!("{p}.self_attn.q_proj.bias"), &[h])?,
+                q_b: bias(&format!("{p}.self_attn.q_proj.bias"), h)?,
                 k_w: mat(&format!("{p}.self_attn.k_proj.weight"), kv, h, format)?,
-                k_b: get(&format!("{p}.self_attn.k_proj.bias"), &[kv])?,
+                k_b: bias(&format!("{p}.self_attn.k_proj.bias"), kv)?,
                 v_w: mat(&format!("{p}.self_attn.v_proj.weight"), kv, h, format)?,
-                v_b: get(&format!("{p}.self_attn.v_proj.bias"), &[kv])?,
+                v_b: bias(&format!("{p}.self_attn.v_proj.bias"), kv)?,
                 o_w: mat(&format!("{p}.self_attn.o_proj.weight"), h, h, format)?,
                 post_norm: get(&format!("{p}.post_attention_layernorm.weight"), &[h])?,
                 gate_w: mat(&format!("{p}.mlp.gate_proj.weight"), inter, h, format)?,
@@ -181,7 +194,11 @@ impl Model {
                 .iter()
                 .map(|w| w.bytes())
                 .sum::<usize>()
-                + (l.input_norm.len() + l.post_norm.len() + l.q_b.len() + l.k_b.len() + l.v_b.len()) * 4
+                + (l.input_norm.len() + l.post_norm.len()) * 4
+                + [&l.q_b, &l.k_b, &l.v_b]
+                    .iter()
+                    .map(|b| b.as_ref().map_or(0, |b| b.len() * 4))
+                    .sum::<usize>()
         });
         mats.sum::<usize>() + self.embed.bytes() + self.lm_head.as_ref().map_or(0, |w| w.bytes())
     }
@@ -248,9 +265,9 @@ impl Model {
             let hn = ops::rms_norm(&x, h, &l.input_norm, eps);
             tap(&name("input_norm"), &[n, h], &hn);
 
-            let mut q = ops::linear(&hn, n, &l.q_w, Some(&l.q_b));
-            let mut k = ops::linear(&hn, n, &l.k_w, Some(&l.k_b));
-            let v = ops::linear(&hn, n, &l.v_w, Some(&l.v_b));
+            let mut q = ops::linear(&hn, n, &l.q_w, l.q_b.as_deref());
+            let mut k = ops::linear(&hn, n, &l.k_w, l.k_b.as_deref());
+            let v = ops::linear(&hn, n, &l.v_w, l.v_b.as_deref());
             tap(&name("q_proj"), &[n, h], &q);
             tap(&name("k_proj"), &[n, kvh * d], &k);
             tap(&name("v_proj"), &[n, kvh * d], &v);

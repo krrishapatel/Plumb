@@ -181,41 +181,46 @@ kernel void rms_norm(device const float* x [[buffer(0)]], device const float* we
 
 // ---------------------------------------------------------------------------
 // RoPE on [n, heads, head_dim], pairing dimension i with i + head_dim/2.
-// One thread per (pair, head, token). If cache is set, the rotated row is
-// written into the KV cache at position start + t instead of in place.
+// One thread per (pair, head, token). With to_cache, the rotated row is
+// written into the KV cache at the token's own row instead of in place.
 // ---------------------------------------------------------------------------
 
 struct RopeDims {
     uint heads;
     uint head_dim;
-    uint start;
+    uint to_cache;     // 1: write token t to its row in the KV cache, 0: to row t
     uint row_stride;   // floats per token row in the destination
+};
+
+// Where each token of a pass belongs. The cache is split into slots, one per
+// conversation, so tokens from several conversations can share a pass.
+struct RowPos {
+    uint base;  // first cache row of the token's slot
+    uint pos;   // the token's position in its own conversation
 };
 
 kernel void rope(device float* x [[buffer(0)]], device const float* inv_freq [[buffer(1)]],
                  device float* dst [[buffer(2)]], constant RopeDims& d [[buffer(3)]],
-                 uint3 gid [[thread_position_in_grid]]) {
+                 device const RowPos* rows [[buffer(4)]], uint3 gid [[thread_position_in_grid]]) {
     uint i = gid.x, h = gid.y, t = gid.z;
     uint half_dim = d.head_dim / 2;
-    float angle = float(d.start + t) * inv_freq[i];
+    float angle = float(rows[t].pos) * inv_freq[i];
     // precise:: so sin and cos match the CPU's to the last bit or two.
     float c = precise::cos(angle), s = precise::sin(angle);
     uint src = t * d.heads * d.head_dim + h * d.head_dim;
     float a = x[src + i], b = x[src + i + half_dim];
-    uint o = t * d.row_stride + h * d.head_dim;
+    uint row = d.to_cache ? rows[t].base + rows[t].pos : t;
+    uint o = row * d.row_stride + h * d.head_dim;
     dst[o + i] = a * c - b * s;
     dst[o + i + half_dim] = b * c + a * s;
 }
 
-// Copy n rows of `width` floats into dst starting at row `start`.
-struct CopyDims {
-    uint width;
-    uint start;
-};
-
+// Copy each token's row of `width` floats to its own row in the KV cache.
 kernel void copy_rows(device const float* src [[buffer(0)]], device float* dst [[buffer(1)]],
-                      constant CopyDims& d [[buffer(2)]], uint2 gid [[thread_position_in_grid]]) {
-    dst[(d.start + gid.y) * d.width + gid.x] = src[gid.y * d.width + gid.x];
+                      constant uint& width [[buffer(2)]], device const RowPos* rows [[buffer(3)]],
+                      uint2 gid [[thread_position_in_grid]]) {
+    uint row = rows[gid.y].base + rows[gid.y].pos;
+    dst[row * width + gid.x] = src[gid.y * width + gid.x];
 }
 
 // ---------------------------------------------------------------------------
@@ -234,7 +239,6 @@ kernel void copy_rows(device const float* src [[buffer(0)]], device float* dst [
 struct AttnDims {
     uint q_heads;
     uint kv_heads;
-    uint start;      // position of the first new token
     uint kv_stride;  // floats per cached row (kv_heads * head_dim)
     float scale;
 };
@@ -243,11 +247,13 @@ constant constexpr uint HEAD_DIM = 64;
 
 kernel void attention(device const float* q [[buffer(0)]], device const float* kc [[buffer(1)]],
                       device const float* vc [[buffer(2)]], device float* out [[buffer(3)]],
-                      constant AttnDims& d [[buffer(4)]],
+                      constant AttnDims& d [[buffer(4)]], device const RowPos* rows [[buffer(5)]],
                       uint2 tg [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]]) {
     uint h = tg.x, t = tg.y;
     uint kvh = h / (d.q_heads / d.kv_heads);
-    uint pos = d.start + t;  // this token may look at keys 0..pos
+    uint pos = rows[t].pos;  // this token may look at keys 0..pos of its own slot
+    kc += rows[t].base * d.kv_stride;
+    vc += rows[t].base * d.kv_stride;
 
     threadgroup float qs[HEAD_DIM];
     device const float* qrow = q + (t * d.q_heads + h) * HEAD_DIM;
@@ -288,7 +294,7 @@ kernel void attention(device const float* q [[buffer(0)]], device const float* k
 }
 
 // ---------------------------------------------------------------------------
-// Attention for generating tokens (1 to 8 new tokens), split across the keys
+// Attention for generating tokens (a few new tokens), split across the keys
 // ("flash-decoding").
 //
 // The kernel above gives each head one simdgroup that walks every cached key
@@ -308,15 +314,17 @@ constant constexpr uint ATTN_SPLITS = 16;
 
 kernel void attention_decode(device const float* q [[buffer(0)]], device const float* kc [[buffer(1)]],
                              device const float* vc [[buffer(2)]], device float* out [[buffer(3)]],
-                             constant AttnDims& d [[buffer(4)]],
+                             constant AttnDims& d [[buffer(4)]], device const RowPos* rows [[buffer(5)]],
                              uint2 tg [[threadgroup_position_in_grid]],
                              uint sg [[simdgroup_index_in_threadgroup]],
                              uint lane [[thread_index_in_simdgroup]]) {
-    // One threadgroup per (query head, new token). With several new tokens
-    // (a speculative check), token t may look at keys 0..start + t.
+    // One threadgroup per (query head, new token). Token t may look at keys
+    // 0..pos of its own slot.
     uint h = tg.x, t = tg.y;
     uint kvh = h / (d.q_heads / d.kv_heads);
-    uint pos = d.start + t;
+    uint pos = rows[t].pos;
+    kc += rows[t].base * d.kv_stride;
+    vc += rows[t].base * d.kv_stride;
 
     threadgroup float qs[HEAD_DIM];
     threadgroup float part_m[ATTN_SPLITS], part_l[ATTN_SPLITS];

@@ -24,6 +24,7 @@ use metal::{
 };
 
 use crate::Result;
+use crate::batch::{BatchEngine, Row};
 use crate::config::Config;
 use crate::generate::Engine;
 use crate::model::{Model, ResidualOverrides, Tap};
@@ -60,19 +61,19 @@ struct NormDims {
 struct RopeDims {
     heads: u32,
     head_dim: u32,
-    start: u32,
+    to_cache: u32,
     row_stride: u32,
 }
+/// Where one token of a pass belongs (RowPos in kernels.metal).
 #[repr(C)]
-struct CopyDims {
-    width: u32,
-    start: u32,
+struct RowPos {
+    base: u32,
+    pos: u32,
 }
 #[repr(C)]
 struct AttnDims {
     q_heads: u32,
     kv_heads: u32,
-    start: u32,
     kv_stride: u32,
     scale: f32,
 }
@@ -88,11 +89,11 @@ struct GpuWeight {
 struct GpuLayer {
     input_norm: Buffer,
     q_w: GpuWeight,
-    q_b: Buffer,
+    q_b: Option<Buffer>,
     k_w: GpuWeight,
-    k_b: Buffer,
+    k_b: Option<Buffer>,
     v_w: GpuWeight,
-    v_b: Buffer,
+    v_b: Option<Buffer>,
     o_w: GpuWeight,
     post_norm: Buffer,
     gate_w: GpuWeight,
@@ -102,10 +103,13 @@ struct GpuLayer {
     v_cache: Buffer,
 }
 
-/// Scratch buffers for one forward pass, sized for `cap` tokens.
+/// Scratch buffers for one forward pass, sized for `cap` tokens, of which
+/// `logits_cap` get logits. (Logits are by far the widest rows.)
 struct Scratch {
     cap: usize,
+    logits_cap: usize,
     tokens: Buffer,
+    rows: Buffer,
     x: Buffer,
     hn: Buffer,
     q: Buffer,
@@ -130,8 +134,10 @@ pub struct MetalEngine {
     final_norm: Buffer,
     inv_freq: Buffer,
     scratch: Option<Scratch>,
+    /// The KV cache holds `slots` conversations of up to `max_ctx` tokens each.
     max_ctx: usize,
-    /// Tokens currently in the KV cache.
+    slots: usize,
+    /// Tokens cached in slot 0, which is what `step` and `Engine` use.
     pub len: usize,
 }
 
@@ -181,6 +187,11 @@ impl MetalEngine {
     /// Copy a loaded model to the GPU. `max_ctx` is the longest sequence
     /// the KV cache can hold.
     pub fn new(model: &Model, max_ctx: usize) -> Result<Self> {
+        Self::with_slots(model, max_ctx, 1)
+    }
+
+    /// The same, with room for `slots` separate conversations (see batch.rs).
+    pub fn with_slots(model: &Model, max_ctx: usize, slots: usize) -> Result<Self> {
         let cfg = model.cfg.clone();
         if cfg.head_dim() != 64 {
             return Err("the Metal attention kernel assumes head_dim 64".into());
@@ -222,18 +233,18 @@ impl MetalEngine {
         }
 
         let kv = cfg.num_key_value_heads * cfg.head_dim();
-        let cache_bytes = (max_ctx * kv * 4) as u64;
+        let cache_bytes = (slots * max_ctx * kv * 4) as u64;
         let layers = model
             .layers
             .iter()
             .map(|l| GpuLayer {
                 input_norm: f32_buffer(&device, &l.input_norm),
                 q_w: upload(&device, &l.q_w),
-                q_b: f32_buffer(&device, &l.q_b),
+                q_b: l.q_b.as_ref().map(|b| f32_buffer(&device, b)),
                 k_w: upload(&device, &l.k_w),
-                k_b: f32_buffer(&device, &l.k_b),
+                k_b: l.k_b.as_ref().map(|b| f32_buffer(&device, b)),
                 v_w: upload(&device, &l.v_w),
-                v_b: f32_buffer(&device, &l.v_b),
+                v_b: l.v_b.as_ref().map(|b| f32_buffer(&device, b)),
                 o_w: upload(&device, &l.o_w),
                 post_norm: f32_buffer(&device, &l.post_norm),
                 gate_w: upload(&device, &l.gate_w),
@@ -258,6 +269,7 @@ impl MetalEngine {
             device,
             scratch: None,
             max_ctx,
+            slots,
             len: 0,
             cfg,
         })
@@ -267,11 +279,15 @@ impl MetalEngine {
         self.len = 0;
     }
 
-    fn ensure_scratch(&mut self, n: usize) {
-        if self.scratch.as_ref().is_some_and(|s| s.cap >= n) {
-            return;
+    fn ensure_scratch(&mut self, n: usize, logits: usize) {
+        let (mut cap, mut logits_cap) = (n.next_power_of_two().max(8), logits.next_power_of_two());
+        if let Some(s) = &self.scratch {
+            if s.cap >= n && s.logits_cap >= logits {
+                return;
+            }
+            cap = cap.max(s.cap);
+            logits_cap = logits_cap.max(s.logits_cap);
         }
-        let cap = n.next_power_of_two().max(8);
         let c = &self.cfg;
         let kv = c.num_key_value_heads * c.head_dim();
         let buf = |floats: usize| {
@@ -280,7 +296,9 @@ impl MetalEngine {
         };
         self.scratch = Some(Scratch {
             cap,
+            logits_cap,
             tokens: buf(cap),
+            rows: buf(cap * 2),
             x: buf(cap * c.hidden_size),
             hn: buf(cap * c.hidden_size),
             q: buf(cap * c.hidden_size),
@@ -291,7 +309,7 @@ impl MetalEngine {
             gate: buf(cap * c.intermediate_size),
             up: buf(cap * c.intermediate_size),
             act: buf(cap * c.intermediate_size),
-            logits: buf(cap * c.vocab_size),
+            logits: buf(logits_cap * c.vocab_size),
         });
     }
 
@@ -308,12 +326,11 @@ impl MetalEngine {
         if self.len + n > self.max_ctx {
             return Err(format!("context full: {} + {n} > {}", self.len, self.max_ctx).into());
         }
-        self.ensure_scratch(n);
         let debug = overrides.is_some();
-        metal::objc::rc::autoreleasepool(|| self.encode_step(tokens, all_logits, tap, overrides, debug))
+        self.step_slot0(tokens, all_logits, tap, overrides, debug)
     }
 
-    fn encode_step(
+    fn step_slot0(
         &mut self,
         tokens: &[u32],
         all_logits: bool,
@@ -321,14 +338,74 @@ impl MetalEngine {
         overrides: ResidualOverrides,
         debug: bool,
     ) -> Result<Vec<f32>> {
-        let c = self.cfg.clone();
-        let n = tokens.len();
-        let start = self.len;
+        let rows: Vec<Row> = tokens
+            .iter()
+            .enumerate()
+            .map(|(i, &token)| Row {
+                token,
+                slot: 0,
+                pos: self.len + i,
+            })
+            .collect();
+        let from = if all_logits { 0 } else { rows.len() - 1 };
+        self.run(&rows, from, tap, overrides, debug)?;
+        self.len += rows.len();
+        Ok(self.logits(rows.len() - from).to_vec())
+    }
+
+    /// The logits of the last pass, one vocab-sized row per requested token.
+    fn logits(&self, rows: usize) -> &[f32] {
+        let s = self.scratch.as_ref().expect("a pass has run");
+        assert!(rows <= s.logits_cap);
+        // Safety: the buffer is shared memory with room for these rows, `run`
+        // waited for the GPU, and the next pass needs &mut self.
+        unsafe { std::slice::from_raw_parts(s.logits.contents() as *const f32, rows * self.cfg.vocab_size) }
+    }
+
+    fn run(
+        &mut self,
+        rows: &[Row],
+        logits_from: usize,
+        tap: Tap,
+        overrides: ResidualOverrides,
+        debug: bool,
+    ) -> Result<()> {
+        // The GPU does not check bounds, so check them here.
+        for r in rows {
+            if r.slot >= self.slots || r.pos >= self.max_ctx || r.token as usize >= self.cfg.vocab_size {
+                return Err(format!(
+                    "token {} at slot {} position {} is out of range",
+                    r.token, r.slot, r.pos
+                )
+                .into());
+            }
+        }
+        if logits_from >= rows.len() {
+            return Err("a pass needs at least one row of logits".into());
+        }
+        self.ensure_scratch(rows.len(), rows.len() - logits_from);
+        metal::objc::rc::autoreleasepool(|| self.encode_pass(rows, logits_from, tap, overrides, debug));
+        Ok(())
+    }
+
+    fn encode_pass(&self, rows: &[Row], logits_from: usize, tap: Tap, overrides: ResidualOverrides, debug: bool) {
+        let c = &self.cfg;
+        let n = rows.len();
         let (h, d) = (c.hidden_size, c.head_dim());
         let (qh, kvh) = (c.num_attention_heads, c.num_key_value_heads);
         let kv = kvh * d;
         let s = self.scratch.as_ref().unwrap();
-        unsafe { std::ptr::copy_nonoverlapping(tokens.as_ptr(), s.tokens.contents() as *mut u32, n) };
+        for (i, r) in rows.iter().enumerate() {
+            let at = RowPos {
+                base: (r.slot * self.max_ctx) as u32,
+                pos: r.pos as u32,
+            };
+            // Safety: both buffers hold at least n entries (ensure_scratch).
+            unsafe {
+                (s.tokens.contents() as *mut u32).add(i).write(r.token);
+                (s.rows.contents() as *mut RowPos).add(i).write(at);
+            }
+        }
 
         let mut rec = Recorder::new(&self.queue, &self.pipelines);
         // A checkpoint. In debug mode, wait for the GPU and hand the buffer
@@ -351,18 +428,18 @@ impl MetalEngine {
             }
             rec.rms_norm(&s.x, &l.input_norm, &s.hn, n, h, c.rms_norm_eps);
             check(&mut rec, &name("input_norm"), [n, h], &s.hn);
-            rec.matmul(&l.q_w, &s.hn, &s.q, Some(&l.q_b), n);
-            rec.matmul(&l.k_w, &s.hn, &s.k, Some(&l.k_b), n);
-            rec.matmul(&l.v_w, &s.hn, &s.v, Some(&l.v_b), n);
+            rec.matmul(&l.q_w, &s.hn, &s.q, l.q_b.as_ref(), n);
+            rec.matmul(&l.k_w, &s.hn, &s.k, l.k_b.as_ref(), n);
+            rec.matmul(&l.v_w, &s.hn, &s.v, l.v_b.as_ref(), n);
             check(&mut rec, &name("q_proj"), [n, h], &s.q);
             check(&mut rec, &name("k_proj"), [n, kv], &s.k);
             check(&mut rec, &name("v_proj"), [n, kv], &s.v);
 
             // Rotate q in place; rotate k straight into the cache; copy v.
-            rec.rope(&s.q, &self.inv_freq, &s.q, n, qh, d, start, 0, qh * d);
-            rec.rope(&s.k, &self.inv_freq, &l.k_cache, n, kvh, d, start, start, kv);
-            rec.copy_rows(&s.v, &l.v_cache, n, kv, start);
-            rec.attention(&s.q, &l.k_cache, &l.v_cache, &s.ctx, n, qh, kvh, start, d);
+            rec.rope(&s.q, &self.inv_freq, &s.q, &s.rows, n, qh, d, false);
+            rec.rope(&s.k, &self.inv_freq, &l.k_cache, &s.rows, n, kvh, d, true);
+            rec.copy_rows(&s.v, &l.v_cache, &s.rows, n, kv);
+            rec.attention(&s.q, &l.k_cache, &l.v_cache, &s.ctx, &s.rows, n, qh, kvh, d);
             check(&mut rec, &name("attn_context"), [n, h], &s.ctx);
 
             rec.matmul(&l.o_w, &s.ctx, &s.tmp, None, n);
@@ -387,16 +464,12 @@ impl MetalEngine {
         rec.rms_norm(&s.x, &self.final_norm, &s.hn, n, h, c.rms_norm_eps);
         check(&mut rec, "final_norm", [n, h], &s.hn);
         let head = self.lm_head.as_ref().unwrap_or(&self.embed);
-        let rows = if all_logits { n } else { 1 };
-        let offset = if all_logits { 0 } else { ((n - 1) * h * 4) as u64 };
-        rec.matmul_at(head, &s.hn, offset, &s.logits, None, rows);
+        let wanted = n - logits_from;
+        rec.matmul_at(head, &s.hn, (logits_from * h * 4) as u64, &s.logits, None, wanted);
         rec.finish();
-        let logits = read(&s.logits, rows * c.vocab_size);
         if debug {
-            tap("logits", &[rows, c.vocab_size], &logits);
+            tap("logits", &[wanted, c.vocab_size], self.logits(wanted));
         }
-        self.len += n;
-        Ok(logits)
     }
 
     /// Run a whole sequence from an empty cache and return all logits.
@@ -409,8 +482,7 @@ impl MetalEngine {
     /// checkpoint to hand it to `tap`. For the harness.
     pub fn forward_debug(&mut self, tokens: &[u32], tap: Tap, overrides: ResidualOverrides) -> Result<Vec<f32>> {
         self.reset();
-        self.ensure_scratch(tokens.len());
-        metal::objc::rc::autoreleasepool(|| self.encode_step(tokens, true, tap, overrides, true))
+        self.step_slot0(tokens, true, tap, overrides, true)
     }
 }
 
@@ -429,6 +501,25 @@ impl Engine for MetalEngine {
 
     fn truncate(&mut self, len: usize) {
         self.len = self.len.min(len);
+    }
+}
+
+impl BatchEngine for MetalEngine {
+    fn config(&self) -> &Config {
+        &self.cfg
+    }
+
+    fn slots(&self) -> usize {
+        self.slots
+    }
+
+    fn max_ctx(&self) -> usize {
+        self.max_ctx
+    }
+
+    fn run_batch(&mut self, rows: &[Row], logits_from: usize) -> Result<&[f32]> {
+        self.run(rows, logits_from, &mut |_, _, _| {}, None, false)?;
+        Ok(self.logits(rows.len() - logits_from))
     }
 }
 
@@ -581,43 +672,38 @@ impl<'a> Recorder<'a> {
         x: &Buffer,
         inv: &Buffer,
         dst: &Buffer,
+        rows: &Buffer,
         n: usize,
         heads: usize,
         d: usize,
-        start: usize,
-        dst_row: usize,
-        stride: usize,
+        to_cache: bool,
     ) {
         self.pipe("rope");
         self.enc.set_buffer(0, Some(x), 0);
         self.enc.set_buffer(1, Some(inv), 0);
-        self.enc.set_buffer(2, Some(dst), (dst_row * stride * 4) as u64);
+        self.enc.set_buffer(2, Some(dst), 0);
         self.bytes(
             3,
             &RopeDims {
                 heads: heads as u32,
                 head_dim: d as u32,
-                start: start as u32,
-                row_stride: stride as u32,
+                to_cache: to_cache as u32,
+                row_stride: (heads * d) as u32,
             },
         );
+        self.enc.set_buffer(4, Some(rows), 0);
         self.enc.dispatch_threads(
             MTLSize::new((d / 2) as u64, heads as u64, n as u64),
             MTLSize::new((d / 2) as u64, 1, 1),
         );
     }
 
-    fn copy_rows(&self, src: &Buffer, dst: &Buffer, n: usize, width: usize, start: usize) {
+    fn copy_rows(&self, src: &Buffer, dst: &Buffer, rows: &Buffer, n: usize, width: usize) {
         self.pipe("copy_rows");
         self.enc.set_buffer(0, Some(src), 0);
         self.enc.set_buffer(1, Some(dst), 0);
-        self.bytes(
-            2,
-            &CopyDims {
-                width: width as u32,
-                start: start as u32,
-            },
-        );
+        self.bytes(2, &(width as u32));
+        self.enc.set_buffer(3, Some(rows), 0);
         self.enc.dispatch_threads(
             MTLSize::new(width as u64, n as u64, 1),
             MTLSize::new(width.min(256) as u64, 1, 1),
@@ -631,10 +717,10 @@ impl<'a> Recorder<'a> {
         kc: &Buffer,
         vc: &Buffer,
         out: &Buffer,
+        rows: &Buffer,
         n: usize,
         qh: usize,
         kvh: usize,
-        start: usize,
         d: usize,
     ) {
         // Up to MVN_TOKENS new tokens (decoding and speculative checks): split each
@@ -650,11 +736,11 @@ impl<'a> Recorder<'a> {
             &AttnDims {
                 q_heads: qh as u32,
                 kv_heads: kvh as u32,
-                start: start as u32,
                 kv_stride: (kvh * d) as u32,
                 scale: 1.0 / (d as f32).sqrt(),
             },
         );
+        self.enc.set_buffer(5, Some(rows), 0);
         if split {
             self.enc.dispatch_thread_groups(
                 MTLSize::new(qh as u64, n as u64, 1),

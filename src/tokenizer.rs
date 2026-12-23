@@ -6,7 +6,8 @@
 //!
 //!  1. Cut out special tokens like `<|im_start|>`. They map straight to
 //!     their ids and never go through BPE.
-//!  2. Normalize the rest to Unicode NFC, so "é" typed as one code point
+//!  2. If the tokenizer asks for it (Qwen does, SmolLM2 does not), normalize
+//!     the rest to Unicode NFC, so "é" typed as one code point
 //!     and "é" typed as "e" plus an accent give the same tokens.
 //!  3. Pre-tokenize: a regex splits the text into chunks (words with their
 //!     leading space, single digits, runs of punctuation, whitespace).
@@ -39,6 +40,9 @@ pub struct Tokenizer {
     added: Vec<(String, u32)>,
     added_ids: HashMap<u32, String>,
     split: Regex,
+    /// Cut every digit out as its own chunk before `split` runs.
+    single_digits: bool,
+    nfc: bool,
     byte_to_char: [char; 256],
     char_to_byte: HashMap<char, u8>,
     /// BPE results per chunk. Common words repeat a lot, so this saves time.
@@ -102,8 +106,12 @@ impl Tokenizer {
         added.sort_by_key(|(s, _)| std::cmp::Reverse(s.len()));
         let added_ids: HashMap<u32, String> = added.iter().map(|(s, id)| (*id, s.clone())).collect();
 
-        let pattern = find_split_regex(&json["pre_tokenizer"]).ok_or("no Split regex in pre_tokenizer")?;
-        let split = Regex::new(&pattern)?;
+        let (split, single_digits) = pre_tokenizer(&json["pre_tokenizer"])?;
+        let nfc = match json["normalizer"]["type"].as_str() {
+            None => false,
+            Some("NFC") => true,
+            Some(other) => return Err(format!("unsupported normalizer {other}").into()),
+        };
 
         let size = vocab
             .values()
@@ -125,6 +133,8 @@ impl Tokenizer {
             added,
             added_ids,
             split,
+            single_digits,
+            nfc,
             byte_to_char,
             char_to_byte,
             cache: Mutex::new(HashMap::new()),
@@ -168,8 +178,24 @@ impl Tokenizer {
         if text.is_empty() {
             return Ok(());
         }
-        let text: String = text.nfc().collect(); // step 2
-        for m in self.split.find_iter(&text) {
+        let text: String = if self.nfc { text.nfc().collect() } else { text.into() }; // step 2
+        if !self.single_digits {
+            return self.encode_chunks(&text, ids);
+        }
+        // The regex must see the text between digits on its own: it treats
+        // whitespace at the end of its input differently from whitespace
+        // before a word.
+        let mut from = 0;
+        for (at, digit) in text.char_indices().filter(|(_, c)| c.is_numeric()) {
+            self.encode_chunks(&text[from..at], ids)?;
+            from = at + digit.len_utf8();
+            self.encode_chunks(&text[at..from], ids)?;
+        }
+        self.encode_chunks(&text[from..], ids)
+    }
+
+    fn encode_chunks(&self, text: &str, ids: &mut Vec<u32>) -> Result<()> {
+        for m in self.split.find_iter(text) {
             // step 3
             let chunk = m?.as_str();
             if let Some(hit) = self.cache.lock().unwrap().get(chunk) {
@@ -270,11 +296,32 @@ impl StreamDecoder {
     }
 }
 
-fn find_split_regex(pre: &serde_json::Value) -> Option<String> {
-    if pre["type"] == "Split" {
-        return pre["pattern"]["Regex"].as_str().map(String::from);
+/// GPT-2's splitting regex, which Hugging Face's "ByteLevel" step uses when the
+/// file does not bring its own.
+const GPT2_SPLIT: &str = r"'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+";
+
+/// The chunk regex, and whether digits are cut out one by one before it.
+/// Anything not known here is an error: skipping a step would give ids that are
+/// wrong only on some text.
+fn pre_tokenizer(pre: &serde_json::Value) -> Result<(Regex, bool)> {
+    let steps = match pre["pretokenizers"].as_array() {
+        Some(steps) => steps.iter().collect(),
+        None => vec![pre],
+    };
+    let (mut pattern, mut single_digits) = (None, false);
+    for step in steps {
+        match step["type"].as_str() {
+            Some("Split") => pattern = step["pattern"]["Regex"].as_str(),
+            Some("Digits") if step["individual_digits"] == true => single_digits = true,
+            Some("ByteLevel") if step["use_regex"] == true => pattern = Some(GPT2_SPLIT),
+            Some("ByteLevel") => {}
+            other => return Err(format!("unsupported pre-tokenizer step {other:?}").into()),
+        }
     }
-    pre["pretokenizers"].as_array()?.iter().find_map(find_split_regex)
+    Ok((
+        Regex::new(pattern.ok_or("no splitting regex in pre_tokenizer")?)?,
+        single_digits,
+    ))
 }
 
 #[cfg(test)]

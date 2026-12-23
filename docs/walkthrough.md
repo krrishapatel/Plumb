@@ -125,6 +125,22 @@ There are three matmul kernels, picked by how many tokens are in the batch:
 
 **Debugging the GPU** uses the same harness. In debug mode, `MetalEngine` ends the command buffer at every checkpoint, waits for it, and hands the buffer to the same `tap` callback the CPU uses. So the 219-checkpoint comparison against float64 runs on the GPU unchanged. Normal runs skip all of that.
 
+## 10. Serving many people (`src/batch.rs`, `src/serve.rs`)
+
+Producing one token means reading every weight of the model from memory. If eight people each want a token, eight separate passes read all the weights eight times. So the server puts everyone's next token into the same pass and reads them once. The arithmetic still has to be done for each person, so eight people do not come free, but on an M4 they get twice the total speed of taking turns, and 32 get almost three times.
+
+**Slots.** The KV cache is split into equal parts, one per conversation. Every row in a pass carries three numbers: the token, whose slot it belongs to, and its position in that conversation. RoPE uses the position. The attention kernel uses the slot to find that conversation's keys, and only reads as many as it has. Everything else (norms, matmuls, the MLP) works on one row at a time already, so it needed no change.
+
+**Continuous batching.** The simple way to batch is to collect eight requests, run them all, and wait for the longest. The batcher works between passes instead. Before each one it gives any free slot to the next person in line, then builds the pass from whoever is active. When someone finishes, their slot is free for the next pass.
+
+**Long prompts.** A new prompt could be hundreds of tokens, and everyone else would wait while it is read. So a pass takes at most 128 prompt tokens. A longer prompt is read over several passes while the others keep getting a token from each.
+
+**How I know sharing changes nothing.** One test runs 24 conversations of different lengths through 3 and then 20 slots, so they join, leave and reuse slots at different times, and requires the tokens each gets alone. Another compares the logits themselves for passes of 2, 6, 12 and 24 rows, which covers every matmul kernel, in three weight formats, on both models.
+
+## 11. A second model
+
+SmolLM2 is a Llama-style model, which is close to Qwen2 with a few differences that all matter: no bias on q, k and v, another shape (30 layers, 9 heads sharing 3 key/value heads), a different system prompt, and a tokenizer that puts every digit in its own chunk, uses GPT-2's splitting rule, and skips Unicode normalization. plumb reads the model type and the tokenizer's steps from the model's own files and refuses anything it does not know, so an unsupported model gives an error instead of quiet nonsense. The harness needed no change, since it compares whatever checkpoints the model has.
+
 ## Questions you might get
 
 **How do you know your engine is correct?** It is checked against a float64 reference at 219 points per forward pass. At each point, it has to be within 4 times PyTorch float32's own error. Each layer is also tested on its own with exact inputs. I planted four common bugs and the harness caught each one at the exact step. Two of them still gave the right next token.

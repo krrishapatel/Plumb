@@ -18,12 +18,24 @@ pub struct Config {
     pub rope_theta: f32,
     #[serde(default)]
     pub tie_word_embeddings: bool,
+    /// Which family this is: "qwen2" or "llama". The math is the same apart from
+    /// Qwen's bias on q, k and v; the default system prompt differs too.
+    pub model_type: String,
 }
 
 impl Config {
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)?;
         let cfg: Config = serde_json::from_str(&text)?;
+        if !matches!(cfg.model_type.as_str(), "qwen2" | "llama") {
+            return Err(format!("unsupported model type {}", cfg.model_type).into());
+        }
+        // Llama 3 stretches RoPE for long contexts. Running it without that would
+        // give text that is only slightly wrong, so refuse instead.
+        let raw: serde_json::Value = serde_json::from_str(&text)?;
+        if !raw["rope_scaling"].is_null() {
+            return Err("rope_scaling is not supported".into());
+        }
         if !cfg.hidden_size.is_multiple_of(cfg.num_attention_heads) {
             return Err("hidden_size must divide evenly into heads".into());
         }

@@ -8,8 +8,9 @@ The same prompt goes through three runs:
            shows how much error is normal for float32 on this model.
   plumb    The Rust engine, also float32. It dumps every intermediate tensor.
 
-Each run is captured at 219 checkpoints (9 inside each of the 24 layers,
-plus the embedding, the final norm, and the logits). For each checkpoint:
+Each run is captured at 9 checkpoints inside every layer, plus the
+embedding, the final norm, and the logits: 219 in all for Qwen2.5-0.5B and
+273 for SmolLM2-135M. For each checkpoint:
 
   plumb_err = max |plumb - truth| / max |truth|
   torch_err = max |torch32 - truth| / max |truth|
@@ -53,11 +54,11 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")  # never reach the network
 
 import numpy as np
 import torch
-from huggingface_hub import snapshot_download
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from models import QWEN, model_dir
+
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
 DEFAULT_PROMPT = "The capital of France is Paris, and the capital of Japan is"
 DEFAULT_RATIO = 4.0
 # float32 machine epsilon is 1.2e-7. Below about 8 of those, both sides are
@@ -200,7 +201,7 @@ def format_report(args, n_tokens, iso, e2e, agree, torch_agree, next_tok):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", default=DEFAULT_MODEL, help="HF repo id (from local cache) or a folder")
+    ap.add_argument("--model", default=QWEN, help="HF repo id (from local cache) or a folder")
     ap.add_argument("--prompt", default=DEFAULT_PROMPT)
     ap.add_argument("--ratio", type=float, default=DEFAULT_RATIO, help="allowed plumb_err / torch_err")
     ap.add_argument("--bin", default=str(ROOT / "target" / "release" / "plumb"))
@@ -212,12 +213,12 @@ def main():
     ap.add_argument("--verbose", action="store_true", help="print every isolated checkpoint")
     args = ap.parse_args()
 
-    model_dir = Path(args.model) if Path(args.model).is_dir() else Path(snapshot_download(args.model, local_files_only=True))
-    tok = AutoTokenizer.from_pretrained(model_dir)
+    folder = model_dir(args.model)
+    tok = AutoTokenizer.from_pretrained(folder)
     ids = tok(args.prompt)["input_ids"]
     print(f"prompt: {args.prompt!r}\n{len(ids)} tokens: {ids}")
 
-    hf = lambda dtype: AutoModelForCausalLM.from_pretrained(model_dir, dtype=dtype, attn_implementation="eager").eval()
+    hf = lambda dtype: AutoModelForCausalLM.from_pretrained(folder, dtype=dtype, attn_implementation="eager").eval()
 
     model64 = hf(torch.float64)
     truth = run_torch(model64, ids)
@@ -231,8 +232,8 @@ def main():
     del model32
 
     extra = ["--device", args.device, "--weights", args.weights]
-    names, plumb_e2e = run_plumb(args.bin, model_dir, ids, extra=extra)
-    _, plumb_iso = run_plumb(args.bin, model_dir, ids, layer_inputs, extra=extra)
+    names, plumb_e2e = run_plumb(args.bin, folder, ids, extra=extra)
+    _, plumb_iso = run_plumb(args.bin, folder, ids, layer_inputs, extra=extra)
     if set(names) != set(truth):
         sys.exit(f"checkpoint names differ between plumb and torch: {sorted(set(names) ^ set(truth))}")
 
@@ -245,7 +246,7 @@ def main():
     next_tok = tok.decode([int(plumb_e2e["logits"][-1].argmax())])
 
     lines = format_report(args, len(ids), iso, e2e, agree, torch_agree, next_tok)
-    lines.insert(0, f"plumb device: {args.device}, weights: {args.weights}")
+    lines.insert(0, f"Model: {args.model}. plumb device: {args.device}, weights: {args.weights}")
     print("\n" + "\n".join(lines))
     if args.verbose:
         print("\nevery isolated checkpoint:")

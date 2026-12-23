@@ -4,16 +4,16 @@
 
 An LLM inference engine written from scratch in Rust, checked against PyTorch at every layer.
 
-It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) on the CPU or on an Apple GPU with Metal. No ML framework is used: the tokenizer, sampling, KV cache, int8/int4 quantization, and every kernel are in `src/`, in about 3,700 lines of Rust and Metal counting comments and unit tests.
+It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) and [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) (a Llama-style model) on the CPU or on an Apple GPU with Metal, from the command line or as a server that answers many people at once. No ML framework is used: the tokenizer, sampling, KV cache, batching, int8/int4 quantization, HTTP server, and every kernel are in `src/`, in about 5,000 lines of Rust and Metal counting comments and unit tests.
 
-The name comes from a plumb line, the weighted string builders use to check that a wall is truly vertical. The main idea of this project is checking: every one of the 219 intermediate tensors in a forward pass is compared against PyTorch, with a tolerance that is measured instead of guessed.
+The name comes from a plumb line, the weighted string builders use to check that a wall is truly vertical. The main idea of this project is checking: every one of the 219 intermediate tensors in a Qwen forward pass is compared against PyTorch, with a tolerance that is measured instead of guessed.
 
 ```
 $ plumb generate --model <dir> --device metal --temperature 0 --prompt "What is the capital of Australia?"
 The capital of Australia is Canberra.
 ```
 
-**Status:** all five milestones are done. See the [roadmap](#roadmap) for what each one covers and [results](#results) for the numbers.
+**Status:** all seven milestones are done. See the [roadmap](#roadmap) for what each one covers and [results](#results) for the numbers.
 
 ## Why "it gives the right answer" is not enough
 
@@ -69,13 +69,15 @@ Three prompts: a fact (13 tokens), code (17 tokens), and a story (59 tokens), on
 | Metal | code | 219 / 219 | 167 / 218 | 4.1e-5 | 17 / 17 |
 | Metal | story | 219 / 219 | 167 / 218 | 3.0e-5 | 59 / 59 |
 
+SmolLM2 goes through the same harness on the fact prompt: 273 of 273 checkpoints pass on both backends (nine in each of its 30 layers, plus three), with the same next token as float64 at 13 of 13 positions.
+
 (The embedding is exact on both sides, so it is left out of the middle column.)
 
 Where plumb's error is above PyTorch's on the CPU, it is almost always a norm output, and the difference is about one float32 rounding step (plumb's error there is never above 5e-7). For those cases the harness has a floor: errors under 1e-6 pass, since that is within about 8 float32 rounding steps and the ratio between two numbers that small is mostly noise.
 
 On Metal, prompts of 16 tokens or more use the tiled matrix-unit kernel, which adds in blocks of 8 and so in a different order. Its error is up to 1.8 times PyTorch's at some checkpoints, inside the 4x bar.
 
-The harness also covers generation. `harness/check_generate.py` runs greedy decoding on 5 prompts in plumb and in Hugging Face `model.generate()` and requires the same tokens. It passes on both backends, with the repetition penalty at 1.0 and at 1.1 (see the [walkthrough](docs/walkthrough.md#6-generating-text-srcsamplerrs-srcgeneraters) for why both).
+The harness also covers generation. `harness/check_generate.py` runs greedy decoding on 5 prompts in plumb and in Hugging Face `model.generate()` and requires the same tokens. It passes for both models on both backends, with the repetition penalty at 1.0 and at 1.1 (see the [walkthrough](docs/walkthrough.md#6-generating-text-srcsamplerrs-srcgeneraters) for why both).
 
 ## How one forward pass works
 
@@ -83,7 +85,7 @@ The harness also covers generation. `harness/check_generate.py` runs greedy deco
 tokens -> embedding lookup                          [n, 896]
 for each of 24 layers:
     h = RMSNorm(x)
-    q, k, v = linear projections of h               (Qwen adds a bias here)
+    q, k, v = linear projections of h               (Qwen adds a bias here, Llama has none)
     rotate q and k by position (RoPE)
     a = causal attention over q, k, v               (14 query heads share 2 key/value heads)
     x = x + output projection of a
@@ -105,6 +107,8 @@ VIRTUAL_ENV=.venv uv pip install -r harness/requirements.txt
 
 # get the model into the Hugging Face cache
 .venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen2.5-0.5B-Instruct')"
+# optional second model (270 MB); point M at its folder to use it
+.venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('HuggingFaceTB/SmolLM2-135M-Instruct', allow_patterns=['*.json', 'model.safetensors'])"
 M=$(ls -d ~/.cache/huggingface/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/*)
 
 # chat with it (--device cpu or metal, --weights bf16, q8 or q4)
@@ -112,6 +116,10 @@ cargo run --release -- generate --model $M --device metal --weights q4 --prompt 
 
 # speculative decoding by prompt lookup (greedy only; helps when the output repeats the input)
 cargo run --release -- generate --model $M --device metal --weights q4 --temperature 0 --lookup 3 --prompt "Add type hints to: def add(a, b): return a + b"
+
+# answer chat requests over HTTP, up to 8 at a time
+cargo run --release -- serve --model $M --device metal --weights q4 --port 8080 --slots 8
+curl localhost:8080/v1/chat/completions -d '{"messages": [{"role": "user", "content": "Hi!"}], "stream": true}'
 
 # run every check: Rust tests, the layer-by-layer harness on both backends, generation vs Hugging Face
 ./scripts/check.sh
@@ -122,6 +130,9 @@ cargo run --release -- eval --model $M --tokens-file data/wikitext2.txt --weight
 
 # speed against PyTorch and MLX
 .venv/bin/python harness/bench.py --report reports/bench.md
+
+# server speed as more people use it
+.venv/bin/python harness/bench_serve.py
 ```
 
 Sampling defaults follow Qwen's `generation_config.json`: temperature 0.7, top-k 20, top-p 0.8, repetition penalty 1.1. `--temperature 0` is greedy.
@@ -133,18 +144,21 @@ src/safetensors.rs   reads the weights file (memory-mapped)
 src/config.rs        model shape from config.json
 src/weights.rs       one weight matrix in f32, bf16, int8 or int4, and the quantizers
 src/ops.rs           CPU math: linear (matmul), RMSNorm, RoPE, softmax, attention, SiLU
-src/model.rs         the Qwen2 model on the CPU, with the KV cache
+src/model.rs         the model on the CPU, with the KV cache
 src/metal.rs         the same model on the GPU: buffers, kernel launches, debug taps
 src/kernels.metal    GPU kernels: three matmul paths, RMSNorm, RoPE, attention, and small ones
 src/tokenizer.rs     byte-level BPE, read from tokenizer.json
 src/sampler.rs       repetition penalty, temperature, top-k, top-p
 src/generate.rs      chat template and the generation loop
+src/batch.rs         many conversations sharing each pass
+src/serve.rs         the HTTP server
 src/npy.rs           reads and writes .npy files for the harness
-src/main.rs          command line: generate, forward, perplexity, eval
-tests/               end to end on the real weights: logits, tokenizer, KV cache, GPU vs CPU
+src/main.rs          command line: generate, serve, forward, perplexity, eval
+tests/               end to end on the real weights: logits, tokenizer, KV cache, batching, server, GPU vs CPU
 harness/compare.py   layer-by-layer comparison against PyTorch float64
 harness/check_generate.py   greedy generation vs Hugging Face
 harness/bench.py     speed and memory vs PyTorch and MLX
+harness/bench_serve.py   server speed by number of users
 harness/mlx_eval.py  MLX perplexity and speed on the same model
 scripts/check.sh     runs every check
 reports/             harness and benchmark output
@@ -155,13 +169,17 @@ docs/walkthrough.md  every piece explained in plain words
 
 **1. One forward pass on CPU, matching PyTorch layer by layer.** Done. The harness above.
 
-**2. Tokenizer, sampling, text generation.** Done. Byte-level BPE read from `tokenizer.json`, matching the Hugging Face tokenizer on 10,759 tokens of tricky text (emoji, Chinese, code, long whitespace, special tokens). Greedy, temperature, top-k, top-p and repetition penalty with a seeded random generator. Greedy output matches `model.generate()` token for token.
+**2. Tokenizer, sampling, text generation.** Done. Byte-level BPE read from `tokenizer.json`, matching the Hugging Face tokenizer on over 15,000 tokens of tricky text per model (emoji, Chinese, code, long whitespace, special tokens). Greedy, temperature, top-k, top-p and repetition penalty with a seeded random generator. Greedy output matches `model.generate()` token for token.
 
 **3. KV cache and benchmarks.** Done. Each layer keeps its keys and values, so a new token only processes itself. A test checks cached logits against a full recompute. Weights stay in bf16 in memory, which halves them to 1 GB. Speed and memory are in the table below.
 
 **4. int8 and int4 quantization.** Done. int8 with one scale per row, int4 in groups of 32 with one scale per group (llama.cpp's Q4_0 layout). The int4 quantizer searches for the scale with the least error in each group. Accuracy is measured with perplexity, KL divergence and top-1 agreement against f32 on WikiText-2.
 
 **5. Metal GPU kernels.** Done. A matrix-vector kernel for decode, a tiled kernel using the GPU's 8x8 matrix instructions for prefill, and FlashAttention-style attention with an online softmax. The same layer-by-layer harness runs on the GPU. Compared against MLX on the same model and prompt.
+
+**6. A server with continuous batching.** Done. Conversations of different lengths share each GPU pass, and they join and leave between passes. [Results](#serving-many-people-at-once) are below.
+
+**7. A second model family.** Done. SmolLM2 is a Llama-style model: no biases on its projections, 30 layers, 9 heads sharing 3 key/value heads, and a tokenizer that splits text another way. It passes the same harness.
 
 ## Results
 
@@ -257,6 +275,27 @@ Same session, best of 4 runs each, 128 generated tokens (raw numbers in [`report
 
 At 512 tokens of context plumb now matches llama.cpp's decode speed at matched settings. At 1024 it is at 91%.
 
+### Serving many people at once
+
+`plumb serve` answers many conversations together. Each GPU pass carries the next token for everyone who is active, so the weights are read once for all of them. A finished conversation gives its place to the next one between passes, and a long prompt is read 128 tokens at a time so nobody else stalls behind it.
+
+![Server speed and waiting time by number of users](docs/serve.png)
+
+| people asking at once | tok/s, taking turns | tok/s, sharing passes | tok/s each person sees (sharing) | longest wait for a first token, taking turns | longest wait, sharing |
+|---|---|---|---|---|---|
+| 1 | 60 | 69 | 78 | 0.1 s | 0.1 s |
+| 2 | 63 | 89 | 50 | 1.2 s | 0.2 s |
+| 4 | 72 | 109 | 32 | 2.8 s | 0.4 s |
+| 8 | 72 | 143 | 21 | 6.3 s | 0.7 s |
+| 16 | 73 | 187 | 14 | 13.2 s | 1.4 s |
+| 32 | 73 | 208 | 9 | 27.5 s | 4.4 s |
+
+With 32 people, sharing gives 2.9 times the total speed, and the last person waits 4.4 seconds for their first word instead of 27.5.
+
+M4, int4 weights, Qwen2.5-0.5B. Everyone sends a different question at the same moment over HTTP and streams back 64 tokens. Each row is the run with the median total out of 3, from `harness/bench_serve.py`.
+
+Sharing never changes an answer. The tests run 24 conversations of different lengths through 3 and then 20 slots, joining and leaving at different times, and require the exact tokens each one gets alone. They also compare the logits for every kernel path, on both models.
+
 ### Speculative decoding by prompt lookup
 
 `--lookup K` (with `--temperature 0`) guesses up to K next tokens by finding the last few tokens earlier in the text and copying what followed. The last chosen token and the guesses go through one forward pass; every guess the model agrees with is kept, the first disagreement is replaced by the model's own choice, and the KV cache is rolled back past the rest. The output is the same as plain greedy decoding, token for token: a guess is kept only if it equals what the model would have picked anyway, and the benchmark confirmed identical output on every run.
@@ -291,5 +330,5 @@ The differences come from where each engine rounds:
 
 ## Supported
 
-- Qwen2 models, in bf16, int8 and int4, on CPU and Metal.
-- One sequence at a time, with a KV cache sized for the prompt plus `--max-tokens`.
+- Qwen2.5-0.5B-Instruct and SmolLM2-135M-Instruct, in bf16, int8 and int4, on CPU and Metal.
+- `generate` runs one conversation. `serve` runs up to `--slots` of them together, each with room for `--ctx` tokens, on 127.0.0.1 with the OpenAI chat format.

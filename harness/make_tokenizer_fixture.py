@@ -1,4 +1,5 @@
-"""Write tests/fixtures/tokenizer.json: strings plus the ids Hugging Face gives them.
+"""Write tests/fixtures/tokenizer.json (Qwen2.5) and tokenizer-smollm2.json:
+strings plus the ids Hugging Face gives them.
 
 The Rust test tests/tokenizer.rs must reproduce every one exactly.
 Rerun this only if the strings below change.
@@ -9,8 +10,9 @@ import os
 from pathlib import Path
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
-from huggingface_hub import snapshot_download
-from transformers import AutoTokenizer
+from tokenizers import Tokenizer
+
+from models import QWEN, SMOLLM2, model_dir
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -37,19 +39,31 @@ CASES = [
     "a" * 300,
     " " * 50 + "x",
     " non-breaking thin​zero-width",
+    "7 up, 24/7, 3  4   5\n6 ½ ² ٣ x9y",
     "Mixed CASE wORDS and camelCaseIdentifiers_with_underscores",
 ]
 
 
+MODELS = {
+    "tokenizer.json": QWEN,
+    "tokenizer-smollm2.json": SMOLLM2,
+}
+
+
 def main():
-    model_dir = snapshot_download("Qwen/Qwen2.5-0.5B-Instruct", local_files_only=True)
-    tok = AutoTokenizer.from_pretrained(model_dir)
     # Longer real text: this repo's own README and source code.
     texts = CASES + [(ROOT / p).read_text() for p in ["README.md", "src/ops.rs", "harness/compare.py"]]
-    out = [{"text": t, "ids": tok(t)["input_ids"], "decoded": tok.decode(tok(t)["input_ids"])} for t in texts]
-    path = ROOT / "tests" / "fixtures" / "tokenizer.json"
-    path.write_text(json.dumps(out, ensure_ascii=False, indent=0))
-    print(f"wrote {len(out)} cases, {sum(len(c['ids']) for c in out)} tokens, to {path}")
+    for name, repo in MODELS.items():
+        # Straight from the model's tokenizer.json. transformers 5 rebuilds
+        # SmolLM2's tokenizer as a GPT-2 one, which loses its digit splitting.
+        tok = Tokenizer.from_file(str(model_dir(repo) / "tokenizer.json"))
+        out = []
+        for text in texts:
+            ids = tok.encode(text).ids
+            out.append({"text": text, "ids": ids, "decoded": tok.decode(ids, skip_special_tokens=False)})
+        path = ROOT / "tests" / "fixtures" / name
+        path.write_text("[\n" + ",\n".join(json.dumps(c, ensure_ascii=False) for c in out) + "\n]\n")
+        print(f"wrote {len(out)} cases, {sum(len(c['ids']) for c in out)} tokens, to {path}")
 
 
 if __name__ == "__main__":

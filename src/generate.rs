@@ -5,14 +5,33 @@ use std::time::{Duration, Instant};
 use crate::Result;
 use crate::model::{KvCache, Model};
 use crate::sampler::Sampler;
+use crate::tokenizer::Tokenizer;
 
-/// Qwen2.5-Instruct's chat format (ChatML), with the default system prompt
-/// its chat template adds when none is given.
-pub fn chat_prompt(user: &str) -> String {
-    format!(
-        "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n\
-         <|im_start|>user\n{user}<|im_end|>\n<|im_start|>assistant\n"
-    )
+/// The ChatML chat format, which Qwen2.5-Instruct and SmolLM2-Instruct share.
+/// `messages` are (role, text) pairs. If the first is not a system message, the
+/// family's default one is added, as its chat template does.
+pub fn chat_prompt(model_type: &str, messages: &[(&str, &str)]) -> String {
+    let default = match model_type {
+        "qwen2" => "You are Qwen, created by Alibaba Cloud. You are a helpful assistant.",
+        _ => "You are a helpful AI assistant named SmolLM, trained by Hugging Face",
+    };
+    let mut out = String::new();
+    if messages.first().is_none_or(|(role, _)| *role != "system") {
+        out.push_str(&format!("<|im_start|>system\n{default}<|im_end|>\n"));
+    }
+    for (role, text) in messages {
+        out.push_str(&format!("<|im_start|>{role}\n{text}<|im_end|>\n"));
+    }
+    out.push_str("<|im_start|>assistant\n");
+    out
+}
+
+/// The tokens that end an answer.
+pub fn stop_tokens(tok: &Tokenizer) -> Vec<u32> {
+    ["<|im_end|>", "<|endoftext|>"]
+        .iter()
+        .filter_map(|s| tok.token_id(s))
+        .collect()
 }
 
 #[derive(Debug, Default)]

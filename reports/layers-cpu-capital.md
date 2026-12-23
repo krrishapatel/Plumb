@@ -1,4 +1,4 @@
-plumb device: cpu, weights: bf16
+Model: Qwen/Qwen2.5-0.5B-Instruct. plumb device: cpu, weights: bf16
 Prompt: `The capital of France is Paris, and the capital of Japan is` (13 tokens)
 
 Errors are relative to a float64 PyTorch run. Each row is one layer, showing its worst checkpoint.

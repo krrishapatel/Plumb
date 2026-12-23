@@ -15,6 +15,7 @@ jobs:
       CARGO_TERM_COLOR: always
       # Set explicitly so a failed download fails the tests instead of skipping them.
       PLUMB_MODEL: ${{ github.workspace }}/model
+      PLUMB_MODEL_SMOLLM2: ${{ github.workspace }}/smollm2
     steps:
       - uses: actions/checkout@v4
 
@@ -36,6 +37,19 @@ jobs:
         run: |
           pip install --quiet huggingface_hub
           python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen2.5-0.5B-Instruct', local_dir='model', allow_patterns=['*.json', '*.safetensors', '*.txt'])"
+
+      - name: Cache SmolLM2-135M-Instruct weights
+        id: smollm2-cache
+        uses: actions/cache@v4
+        with:
+          path: smollm2
+          key: smollm2-135m-instruct-v1
+
+      - name: Download SmolLM2-135M-Instruct
+        if: steps.smollm2-cache.outputs.cache-hit != 'true'
+        run: |
+          pip install --quiet huggingface_hub
+          python -c "from huggingface_hub import snapshot_download; snapshot_download('HuggingFaceTB/SmolLM2-135M-Instruct', local_dir='smollm2', allow_patterns=['config.json', 'tokenizer.json', 'model.safetensors'])"
 
       - name: Format
         run: cargo fmt --check

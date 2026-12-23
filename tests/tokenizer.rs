@@ -1,6 +1,6 @@
 //! The tokenizer must give exactly the ids Hugging Face gives, on every
-//! string in tests/fixtures/tokenizer.json (made by
-//! harness/make_tokenizer_fixture.py). One wrong id means the model sees
+//! string in tests/fixtures/ (made by harness/make_tokenizer_fixture.py),
+//! for both models. One wrong id means the model sees
 //! different input, so "close" does not count here.
 
 mod common;
@@ -8,11 +8,22 @@ mod common;
 use plumb::tokenizer::{StreamDecoder, Tokenizer};
 
 #[test]
-fn matches_hugging_face_exactly() {
+fn matches_hugging_face_exactly_on_qwen() {
     let Some(dir) = common::find_model() else { return };
+    check_fixture(&dir, "tests/fixtures/tokenizer.json");
+}
+
+/// SmolLM2 splits text another way (every digit alone, then GPT-2's regex) and
+/// does no Unicode normalization.
+#[test]
+fn matches_hugging_face_exactly_on_smollm2() {
+    let Some(dir) = common::find_smollm2() else { return };
+    check_fixture(&dir, "tests/fixtures/tokenizer-smollm2.json");
+}
+
+fn check_fixture(dir: &std::path::Path, fixture: &str) {
     let tok = Tokenizer::load(&dir.join("tokenizer.json")).unwrap();
-    let cases: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string("tests/fixtures/tokenizer.json").unwrap()).unwrap();
+    let cases: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(fixture).unwrap()).unwrap();
     let mut total = 0;
     for case in cases.as_array().unwrap() {
         let text = case["text"].as_str().unwrap();

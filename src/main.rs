@@ -18,6 +18,11 @@
 //!         --tokens-file F --prompt-tokens N
 //!                             use the first N ids of a token file as the prompt (benchmarks)
 //!
+//!   plumb serve --model <dir> [--device D] [--weights FMT] [--port P] [--slots N] [--ctx N] [--prefill N] [--name NAME]
+//!       Answer chat requests over HTTP on 127.0.0.1 (see serve.rs), several at a
+//!       time. Defaults: port 8080, 8 slots of 2048 tokens each, and at most 128
+//!       prompt tokens read per pass.
+//!
 //!   plumb forward --model <dir> --tokens 1,2,3 [--dump <dir>] [--layer-inputs <dir>] [--weights FMT] [--device D]
 //!       One forward pass. --dump writes every intermediate tensor as .npy
 //!       plus manifest.txt, for the harness. --layer-inputs reads
@@ -37,7 +42,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use plumb::generate::{CpuEngine, Engine, Stats, chat_prompt, generate, generate_lookup, peak_rss_bytes};
+use plumb::batch::CpuBatchEngine;
+use plumb::generate::{CpuEngine, Engine, Stats, chat_prompt, generate, generate_lookup, peak_rss_bytes, stop_tokens};
 use plumb::model::Model;
 use plumb::sampler::Sampler;
 use plumb::tokenizer::{StreamDecoder, Tokenizer};
@@ -45,7 +51,7 @@ use plumb::weights::Format;
 use plumb::{Result, npy};
 
 fn usage() -> ! {
-    eprintln!("usage: plumb generate|forward|perplexity --model <dir> ...  (see src/main.rs for options)");
+    eprintln!("usage: plumb generate|serve|forward|perplexity|eval --model <dir> ...  (see src/main.rs for options)");
     std::process::exit(2);
 }
 
@@ -104,6 +110,7 @@ fn main() -> Result<()> {
         "forward" => cmd_forward(&flags),
         "perplexity" => cmd_perplexity(&flags),
         "eval" => cmd_eval(&flags),
+        "serve" => cmd_serve(&flags),
         _ => usage(),
     }
 }
@@ -122,7 +129,7 @@ fn cmd_generate(flags: &HashMap<String, String>) -> Result<()> {
             tok.encode(&if flags.contains_key("raw") {
                 prompt.clone()
             } else {
-                chat_prompt(prompt)
+                chat_prompt(&model.cfg.model_type, &[("user", prompt)])
             })?
         }
     };
@@ -136,10 +143,7 @@ fn cmd_generate(flags: &HashMap<String, String>) -> Result<()> {
     );
     // Defaults above and here match Qwen's generation_config.json.
     sampler.repetition_penalty = get(flags, "repetition-penalty", 1.1);
-    let stop: Vec<u32> = ["<|im_end|>", "<|endoftext|>"]
-        .iter()
-        .filter_map(|s| tok.token_id(s))
-        .collect();
+    let stop = stop_tokens(&tok);
     let json = flags.contains_key("json");
     let cfg = model.cfg.clone();
 
@@ -207,6 +211,32 @@ fn cmd_generate(flags: &HashMap<String, String>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn cmd_serve(flags: &HashMap<String, String>) -> Result<()> {
+    let (dir, model) = load_model(flags)?;
+    let tok = Tokenizer::load(&dir.join("tokenizer.json"))?;
+    let (slots, ctx) = (get(flags, "slots", 8usize), get(flags, "ctx", 2048usize));
+    let (port, prefill) = (get(flags, "port", 8080u16), get(flags, "prefill", 128usize));
+    if slots == 0 || ctx == 0 {
+        usage();
+    }
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port))?;
+    let name = flags.get("name").map_or("plumb", String::as_str);
+    eprintln!(
+        "listening on http://{} ({slots} slots of {ctx} tokens)",
+        listener.local_addr()?
+    );
+    match flags.get("device").map_or("cpu", String::as_str) {
+        "cpu" => plumb::serve::serve(CpuBatchEngine::new(&model, ctx, slots), tok, name, prefill, listener),
+        #[cfg(target_os = "macos")]
+        "metal" => {
+            let engine = plumb::metal::MetalEngine::with_slots(&model, ctx, slots)?;
+            drop(model); // the GPU has its own copy now
+            plumb::serve::serve(engine, tok, name, prefill, listener)
+        }
+        other => Err(format!("unknown device {other}").into()),
+    }
 }
 
 fn cmd_forward(flags: &HashMap<String, String>) -> Result<()> {
