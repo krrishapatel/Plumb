@@ -1,0 +1,1100 @@
+{
+ "table": {
+  "plumb|CPU|bf16": [
+   {
+    "prefill": 597.0,
+    "decode": 29.0,
+    "peak_mb": 1985,
+    "cpu_idle_before": 92.39
+   },
+   {
+    "prefill": 414.9,
+    "decode": 25.1,
+    "peak_mb": 1579,
+    "cpu_idle_before": 82.6
+   },
+   {
+    "prefill": 732.7,
+    "decode": 26.7,
+    "peak_mb": 1937,
+    "cpu_idle_before": 82.32
+   },
+   {
+    "prefill": 507.6,
+    "decode": 27.0,
+    "peak_mb": 1591,
+    "cpu_idle_before": 83.64
+   },
+   {
+    "prefill": 602.1,
+    "decode": 23.2,
+    "peak_mb": 1985,
+    "cpu_idle_before": 93.12
+   }
+  ],
+  "plumb|CPU|int8": [
+   {
+    "prefill": 568.0,
+    "decode": 34.7,
+    "peak_mb": 1354,
+    "cpu_idle_before": 93.57
+   },
+   {
+    "prefill": 524.0,
+    "decode": 34.0,
+    "peak_mb": 1361,
+    "cpu_idle_before": 91.34
+   },
+   {
+    "prefill": 604.6,
+    "decode": 32.5,
+    "peak_mb": 1383,
+    "cpu_idle_before": 91.44
+   },
+   {
+    "prefill": 471.6,
+    "decode": 31.2,
+    "peak_mb": 1280,
+    "cpu_idle_before": 81.85
+   },
+   {
+    "prefill": 521.9,
+    "decode": 34.2,
+    "peak_mb": 1393,
+    "cpu_idle_before": 89.32
+   }
+  ],
+  "plumb|CPU|int4": [
+   {
+    "prefill": 525.8,
+    "decode": 31.1,
+    "peak_mb": 1438,
+    "cpu_idle_before": 92.34
+   },
+   {
+    "prefill": 439.3,
+    "decode": 28.1,
+    "peak_mb": 1189,
+    "cpu_idle_before": 92.28
+   },
+   {
+    "prefill": 568.9,
+    "decode": 31.1,
+    "peak_mb": 1256,
+    "cpu_idle_before": 92.81
+   },
+   {
+    "prefill": 483.3,
+    "decode": 30.6,
+    "peak_mb": 1188,
+    "cpu_idle_before": 91.59
+   },
+   {
+    "prefill": 545.5,
+    "decode": 30.7,
+    "peak_mb": 1540,
+    "cpu_idle_before": 90.44
+   }
+  ],
+  "PyTorch|CPU|f32": [
+   {
+    "prefill": 965.4,
+    "decode": 21.1,
+    "peak_mb": 2350,
+    "cpu_idle_before": 90.95
+   },
+   {
+    "prefill": 950.5,
+    "decode": 21.1,
+    "peak_mb": 2311,
+    "cpu_idle_before": 91.43
+   },
+   {
+    "prefill": 974.5,
+    "decode": 21.2,
+    "peak_mb": 2312,
+    "cpu_idle_before": 88.18
+   },
+   {
+    "prefill": 936.0,
+    "decode": 20.0,
+    "peak_mb": 2335,
+    "cpu_idle_before": 92.56
+   },
+   {
+    "prefill": 964.0,
+    "decode": 21.1,
+    "peak_mb": 2203,
+    "cpu_idle_before": 91.21
+   }
+  ],
+  "PyTorch|CPU|bf16": [
+   {
+    "prefill": 65.5,
+    "decode": 27.0,
+    "peak_mb": 1366,
+    "cpu_idle_before": 86.3
+   },
+   {
+    "prefill": 63.0,
+    "decode": 26.6,
+    "peak_mb": 1362,
+    "cpu_idle_before": 91.42
+   },
+   {
+    "prefill": 67.7,
+    "decode": 26.2,
+    "peak_mb": 1361,
+    "cpu_idle_before": 91.26
+   },
+   {
+    "prefill": 45.6,
+    "decode": 22.8,
+    "peak_mb": 1364,
+    "cpu_idle_before": 90.0
+   },
+   {
+    "prefill": 67.4,
+    "decode": 24.7,
+    "peak_mb": 1365,
+    "cpu_idle_before": 83.55
+   }
+  ],
+  "plumb|Metal|bf16": [
+   {
+    "prefill": 540.7,
+    "decode": 45.9,
+    "peak_mb": 1985,
+    "cpu_idle_before": 85.1
+   },
+   {
+    "prefill": 587.5,
+    "decode": 42.7,
+    "peak_mb": 1985,
+    "cpu_idle_before": 90.8
+   },
+   {
+    "prefill": 575.4,
+    "decode": 40.5,
+    "peak_mb": 1474,
+    "cpu_idle_before": 85.34
+   },
+   {
+    "prefill": 631.5,
+    "decode": 46.9,
+    "peak_mb": 1985,
+    "cpu_idle_before": 92.8
+   },
+   {
+    "prefill": 574.4,
+    "decode": 53.9,
+    "peak_mb": 1985,
+    "cpu_idle_before": 84.33
+   }
+  ],
+  "plumb|Metal|int8": [
+   {
+    "prefill": 604.3,
+    "decode": 75.8,
+    "peak_mb": 1650,
+    "cpu_idle_before": 87.31
+   },
+   {
+    "prefill": 717.6,
+    "decode": 76.6,
+    "peak_mb": 1650,
+    "cpu_idle_before": 84.46
+   },
+   {
+    "prefill": 575.2,
+    "decode": 72.6,
+    "peak_mb": 1648,
+    "cpu_idle_before": 88.72
+   },
+   {
+    "prefill": 650.7,
+    "decode": 70.4,
+    "peak_mb": 1650,
+    "cpu_idle_before": 88.62
+   },
+   {
+    "prefill": 729.3,
+    "decode": 78.3,
+    "peak_mb": 1650,
+    "cpu_idle_before": 91.63
+   }
+  ],
+  "plumb|Metal|int4": [
+   {
+    "prefill": 716.2,
+    "decode": 75.4,
+    "peak_mb": 1539,
+    "cpu_idle_before": 90.95
+   },
+   {
+    "prefill": 934.2,
+    "decode": 85.5,
+    "peak_mb": 1540,
+    "cpu_idle_before": 89.12
+   },
+   {
+    "prefill": 797.1,
+    "decode": 85.1,
+    "peak_mb": 1539,
+    "cpu_idle_before": 83.41
+   },
+   {
+    "prefill": 927.1,
+    "decode": 86.8,
+    "peak_mb": 1539,
+    "cpu_idle_before": 91.59
+   },
+   {
+    "prefill": 868.3,
+    "decode": 87.6,
+    "peak_mb": 1539,
+    "cpu_idle_before": 92.28
+   }
+  ],
+  "MLX|Metal|bf16": [
+   {
+    "prefill": 1343.0,
+    "decode": 47.4,
+    "peak_mb": 1345,
+    "cpu_idle_before": 87.31
+   },
+   {
+    "prefill": 1307.5,
+    "decode": 57.3,
+    "peak_mb": 1345,
+    "cpu_idle_before": 83.6
+   },
+   {
+    "prefill": 1332.7,
+    "decode": 46.8,
+    "peak_mb": 1345,
+    "cpu_idle_before": 90.14
+   },
+   {
+    "prefill": 1297.2,
+    "decode": 48.4,
+    "peak_mb": 1345,
+    "cpu_idle_before": 90.44
+   },
+   {
+    "prefill": 1352.8,
+    "decode": 56.9,
+    "peak_mb": 1345,
+    "cpu_idle_before": 87.61
+   }
+  ],
+  "MLX|Metal|int8 (bf16 embedding)": [
+   {
+    "prefill": 1281.4,
+    "decode": 62.0,
+    "peak_mb": 1413,
+    "cpu_idle_before": 89.23
+   },
+   {
+    "prefill": 1372.6,
+    "decode": 72.3,
+    "peak_mb": 1180,
+    "cpu_idle_before": 92.47
+   },
+   {
+    "prefill": 770.9,
+    "decode": 35.3,
+    "peak_mb": 1410,
+    "cpu_idle_before": 81.52
+   },
+   {
+    "prefill": 1285.3,
+    "decode": 69.5,
+    "peak_mb": 1130,
+    "cpu_idle_before": 83.56
+   },
+   {
+    "prefill": 1360.8,
+    "decode": 67.0,
+    "peak_mb": 1145,
+    "cpu_idle_before": 84.26
+   }
+  ],
+  "MLX|Metal|int4 (bf16 embedding)": [
+   {
+    "prefill": 1225.6,
+    "decode": 71.6,
+    "peak_mb": 1152,
+    "cpu_idle_before": 88.68
+   },
+   {
+    "prefill": 1337.1,
+    "decode": 82.0,
+    "peak_mb": 1182,
+    "cpu_idle_before": 90.45
+   },
+   {
+    "prefill": 693.4,
+    "decode": 44.1,
+    "peak_mb": 1131,
+    "cpu_idle_before": 83.77
+   },
+   {
+    "prefill": 1111.0,
+    "decode": 74.7,
+    "peak_mb": 1083,
+    "cpu_idle_before": 88.42
+   },
+   {
+    "prefill": 1446.1,
+    "decode": 87.3,
+    "peak_mb": 1222,
+    "cpu_idle_before": 91.64
+   }
+  ],
+  "MLX|Metal|int4 (MLX default, group 64)": [
+   {
+    "prefill": 1151.4,
+    "decode": 112.0,
+    "peak_mb": 1374,
+    "cpu_idle_before": 86.19
+   },
+   {
+    "prefill": 1444.2,
+    "decode": 123.3,
+    "peak_mb": 1312,
+    "cpu_idle_before": 92.12
+   },
+   {
+    "prefill": 1495.1,
+    "decode": 69.6,
+    "peak_mb": 1374,
+    "cpu_idle_before": 86.53
+   },
+   {
+    "prefill": 1467.3,
+    "decode": 113.6,
+    "peak_mb": 1174,
+    "cpu_idle_before": 89.65
+   },
+   {
+    "prefill": 1331.8,
+    "decode": 126.9,
+    "peak_mb": 1374,
+    "cpu_idle_before": 92.23
+   }
+  ]
+ },
+ "llama_cpp_comparison": {
+  "llama.cpp|Metal|bf16": [
+   {
+    "prefill": 1020.9,
+    "decode": 42.9,
+    "cpu_idle_before": 89.97
+   },
+   {
+    "prefill": 1172.1,
+    "decode": 48.1,
+    "cpu_idle_before": 84.65
+   },
+   {
+    "prefill": 1043.2,
+    "decode": 48.4,
+    "cpu_idle_before": 91.16
+   },
+   {
+    "prefill": 988.5,
+    "decode": 45.4,
+    "cpu_idle_before": 90.98
+   },
+   {
+    "prefill": 1006.2,
+    "decode": 49.2,
+    "cpu_idle_before": 86.87
+   }
+  ],
+  "plumb|Metal|bf16": [
+   {
+    "prefill": 641.7,
+    "decode": 46.0,
+    "cpu_idle_before": 88.17
+   },
+   {
+    "prefill": 643.5,
+    "decode": 50.5,
+    "cpu_idle_before": 89.93
+   },
+   {
+    "prefill": 551.4,
+    "decode": 49.4,
+    "cpu_idle_before": 91.73
+   },
+   {
+    "prefill": 677.0,
+    "decode": 53.6,
+    "cpu_idle_before": 91.28
+   },
+   {
+    "prefill": 698.3,
+    "decode": 54.5,
+    "cpu_idle_before": 93.18
+   }
+  ],
+  "llama.cpp|Metal|int8": [
+   {
+    "prefill": 1088.0,
+    "decode": 64.0,
+    "cpu_idle_before": 87.53
+   },
+   {
+    "prefill": 789.5,
+    "decode": 50.5,
+    "cpu_idle_before": 85.64
+   },
+   {
+    "prefill": 1067.8,
+    "decode": 59.8,
+    "cpu_idle_before": 87.19
+   },
+   {
+    "prefill": 1192.2,
+    "decode": 62.3,
+    "cpu_idle_before": 92.64
+   },
+   {
+    "prefill": 1168.3,
+    "decode": 65.3,
+    "cpu_idle_before": 92.79
+   }
+  ],
+  "plumb|Metal|int8": [
+   {
+    "prefill": 533.9,
+    "decode": 43.4,
+    "cpu_idle_before": 90.13
+   },
+   {
+    "prefill": 557.4,
+    "decode": 59.8,
+    "cpu_idle_before": 89.53
+   },
+   {
+    "prefill": 645.2,
+    "decode": 73.9,
+    "cpu_idle_before": 87.6
+   },
+   {
+    "prefill": 716.0,
+    "decode": 76.1,
+    "cpu_idle_before": 89.6
+   },
+   {
+    "prefill": 797.3,
+    "decode": 78.7,
+    "cpu_idle_before": 92.81
+   }
+  ],
+  "llama.cpp|Metal|int4": [
+   {
+    "prefill": 855.2,
+    "decode": 64.9,
+    "cpu_idle_before": 80.1
+   },
+   {
+    "prefill": 1128.6,
+    "decode": 68.1,
+    "cpu_idle_before": 84.84
+   },
+   {
+    "prefill": 1056.0,
+    "decode": 92.1,
+    "cpu_idle_before": 87.1
+   },
+   {
+    "prefill": 1106.7,
+    "decode": 90.0,
+    "cpu_idle_before": 91.27
+   },
+   {
+    "prefill": 1207.1,
+    "decode": 92.2,
+    "cpu_idle_before": 91.3
+   }
+  ],
+  "plumb|Metal|int4": [
+   {
+    "prefill": 1030.6,
+    "decode": 82.2,
+    "cpu_idle_before": 83.56
+   },
+   {
+    "prefill": 678.7,
+    "decode": 65.5,
+    "cpu_idle_before": 82.2
+   },
+   {
+    "prefill": 913.5,
+    "decode": 86.1,
+    "cpu_idle_before": 87.1
+   },
+   {
+    "prefill": 950.0,
+    "decode": 86.6,
+    "cpu_idle_before": 89.96
+   },
+   {
+    "prefill": 968.1,
+    "decode": 86.1,
+    "cpu_idle_before": 92.5
+   }
+  ],
+  "llama.cpp|Metal|int4 full": [
+   {
+    "prefill": 883.8,
+    "decode": 93.8,
+    "cpu_idle_before": 87.46
+   },
+   {
+    "prefill": 1360.0,
+    "decode": 107.1,
+    "cpu_idle_before": 80.55
+   },
+   {
+    "prefill": 1342.2,
+    "decode": 111.2,
+    "cpu_idle_before": 88.98
+   },
+   {
+    "prefill": 1204.7,
+    "decode": 110.2,
+    "cpu_idle_before": 91.84
+   },
+   {
+    "prefill": 1216.2,
+    "decode": 109.9,
+    "cpu_idle_before": 92.63
+   }
+  ],
+  "llama.cpp|CPU|bf16": [
+   {
+    "prefill": 330.4,
+    "decode": 4.8,
+    "cpu_idle_before": 87.34
+   },
+   {
+    "prefill": 342.6,
+    "decode": 5.0,
+    "cpu_idle_before": 91.17
+   },
+   {
+    "prefill": 324.4,
+    "decode": 5.2,
+    "cpu_idle_before": 92.93
+   },
+   {
+    "prefill": 347.7,
+    "decode": 5.3,
+    "cpu_idle_before": 85.64
+   },
+   {
+    "prefill": 332.4,
+    "decode": 5.2,
+    "cpu_idle_before": 92.94
+   }
+  ],
+  "plumb|CPU|bf16": [
+   {
+    "prefill": 271.0,
+    "decode": 17.6,
+    "cpu_idle_before": 80.45
+   },
+   {
+    "prefill": 448.9,
+    "decode": 27.2,
+    "cpu_idle_before": 87.14
+   },
+   {
+    "prefill": 526.4,
+    "decode": 28.6,
+    "cpu_idle_before": 92.33
+   },
+   {
+    "prefill": 589.3,
+    "decode": 29.0,
+    "cpu_idle_before": 93.26
+   },
+   {
+    "prefill": 505.6,
+    "decode": 21.9,
+    "cpu_idle_before": 82.55
+   }
+  ],
+  "llama.cpp|CPU|int8": [
+   {
+    "prefill": 312.6,
+    "decode": 14.9,
+    "cpu_idle_before": 87.67
+   },
+   {
+    "prefill": 312.3,
+    "decode": 15.6,
+    "cpu_idle_before": 88.76
+   },
+   {
+    "prefill": 314.2,
+    "decode": 15.7,
+    "cpu_idle_before": 86.15
+   },
+   {
+    "prefill": 315.6,
+    "decode": 14.9,
+    "cpu_idle_before": 88.39
+   },
+   {
+    "prefill": 311.9,
+    "decode": 15.4,
+    "cpu_idle_before": 90.76
+   }
+  ],
+  "plumb|CPU|int8": [
+   {
+    "prefill": 429.9,
+    "decode": 27.6,
+    "cpu_idle_before": 86.89
+   },
+   {
+    "prefill": 569.0,
+    "decode": 34.8,
+    "cpu_idle_before": 91.91
+   },
+   {
+    "prefill": 586.4,
+    "decode": 33.7,
+    "cpu_idle_before": 81.8
+   },
+   {
+    "prefill": 527.4,
+    "decode": 34.1,
+    "cpu_idle_before": 91.37
+   },
+   {
+    "prefill": 615.9,
+    "decode": 34.9,
+    "cpu_idle_before": 91.89
+   }
+  ],
+  "llama.cpp|CPU|int4": [
+   {
+    "prefill": 304.4,
+    "decode": 13.1,
+    "cpu_idle_before": 81.7
+   },
+   {
+    "prefill": 328.2,
+    "decode": 15.5,
+    "cpu_idle_before": 92.74
+   },
+   {
+    "prefill": 325.9,
+    "decode": 14.9,
+    "cpu_idle_before": 88.7
+   },
+   {
+    "prefill": 328.0,
+    "decode": 15.6,
+    "cpu_idle_before": 91.72
+   },
+   {
+    "prefill": 328.9,
+    "decode": 14.4,
+    "cpu_idle_before": 93.31
+   }
+  ],
+  "plumb|CPU|int4": [
+   {
+    "prefill": 405.4,
+    "decode": 27.5,
+    "cpu_idle_before": 81.45
+   },
+   {
+    "prefill": 564.2,
+    "decode": 31.3,
+    "cpu_idle_before": 91.3
+   },
+   {
+    "prefill": 365.8,
+    "decode": 25.0,
+    "cpu_idle_before": 86.89
+   },
+   {
+    "prefill": 605.8,
+    "decode": 30.9,
+    "cpu_idle_before": 91.75
+   },
+   {
+    "prefill": 584.6,
+    "decode": 29.5,
+    "cpu_idle_before": 82.71
+   }
+  ],
+  "llama.cpp|CPU|int4 full": [
+   {
+    "prefill": 334.0,
+    "decode": 61.8,
+    "cpu_idle_before": 85.95
+   },
+   {
+    "prefill": 341.4,
+    "decode": 46.2,
+    "cpu_idle_before": 93.23
+   },
+   {
+    "prefill": 339.0,
+    "decode": 66.0,
+    "cpu_idle_before": 89.24
+   },
+   {
+    "prefill": 339.8,
+    "decode": 66.6,
+    "cpu_idle_before": 92.36
+   },
+   {
+    "prefill": 338.2,
+    "decode": 60.9,
+    "cpu_idle_before": 91.45
+   }
+  ]
+ },
+ "llama_cpp_cpu_prefill_by_threads": {
+  "llama.cpp t4|CPU|bf16": [
+   {
+    "prefill": 344.4,
+    "cpu_idle_before": 86.21
+   },
+   {
+    "prefill": 344.4,
+    "cpu_idle_before": 89.9
+   },
+   {
+    "prefill": 322.5,
+    "cpu_idle_before": 92.82
+   },
+   {
+    "prefill": 340.3,
+    "cpu_idle_before": 87.58
+   },
+   {
+    "prefill": 352.4,
+    "cpu_idle_before": 82.52
+   }
+  ],
+  "llama.cpp t5|CPU|bf16": [
+   {
+    "prefill": 295.2,
+    "cpu_idle_before": 92.37
+   },
+   {
+    "prefill": 307.4,
+    "cpu_idle_before": 86.72
+   },
+   {
+    "prefill": 304.8,
+    "cpu_idle_before": 82.85
+   },
+   {
+    "prefill": 298.0,
+    "cpu_idle_before": 84.3
+   },
+   {
+    "prefill": 324.6,
+    "cpu_idle_before": 87.13
+   }
+  ],
+  "llama.cpp t6|CPU|bf16": [
+   {
+    "prefill": 302.7,
+    "cpu_idle_before": 91.86
+   },
+   {
+    "prefill": 318.0,
+    "cpu_idle_before": 93.14
+   },
+   {
+    "prefill": 306.7,
+    "cpu_idle_before": 86.3
+   },
+   {
+    "prefill": 205.1,
+    "cpu_idle_before": 82.45
+   },
+   {
+    "prefill": 318.4,
+    "cpu_idle_before": 84.36
+   }
+  ],
+  "llama.cpp t7|CPU|bf16": [
+   {
+    "prefill": 320.2,
+    "cpu_idle_before": 91.58
+   },
+   {
+    "prefill": 281.6,
+    "cpu_idle_before": 84.41
+   },
+   {
+    "prefill": 328.9,
+    "cpu_idle_before": 92.47
+   },
+   {
+    "prefill": 288.0,
+    "cpu_idle_before": 83.46
+   },
+   {
+    "prefill": 328.1,
+    "cpu_idle_before": 86.3
+   }
+  ],
+  "llama.cpp t8|CPU|bf16": [
+   {
+    "prefill": 286.4,
+    "cpu_idle_before": 93.0
+   },
+   {
+    "prefill": 267.1,
+    "cpu_idle_before": 88.43
+   },
+   {
+    "prefill": 244.1,
+    "cpu_idle_before": 92.1
+   },
+   {
+    "prefill": 159.6,
+    "cpu_idle_before": 83.42
+   },
+   {
+    "prefill": 293.4,
+    "cpu_idle_before": 88.48
+   }
+  ],
+  "llama.cpp t4|CPU|int8": [
+   {
+    "prefill": 310.7,
+    "cpu_idle_before": 92.58
+   },
+   {
+    "prefill": 312.5,
+    "cpu_idle_before": 92.15
+   },
+   {
+    "prefill": 313.5,
+    "cpu_idle_before": 93.4
+   },
+   {
+    "prefill": 315.1,
+    "cpu_idle_before": 92.32
+   },
+   {
+    "prefill": 311.3,
+    "cpu_idle_before": 89.22
+   }
+  ],
+  "llama.cpp t5|CPU|int8": [
+   {
+    "prefill": 349.8,
+    "cpu_idle_before": 92.62
+   },
+   {
+    "prefill": 338.3,
+    "cpu_idle_before": 86.82
+   },
+   {
+    "prefill": 349.7,
+    "cpu_idle_before": 93.3
+   },
+   {
+    "prefill": 349.9,
+    "cpu_idle_before": 92.3
+   },
+   {
+    "prefill": 321.1,
+    "cpu_idle_before": 87.52
+   }
+  ],
+  "llama.cpp t6|CPU|int8": [
+   {
+    "prefill": 410.1,
+    "cpu_idle_before": 92.92
+   },
+   {
+    "prefill": 389.0,
+    "cpu_idle_before": 83.8
+   },
+   {
+    "prefill": 414.2,
+    "cpu_idle_before": 93.7
+   },
+   {
+    "prefill": 412.4,
+    "cpu_idle_before": 91.92
+   },
+   {
+    "prefill": 404.4,
+    "cpu_idle_before": 83.65
+   }
+  ],
+  "llama.cpp t7|CPU|int8": [
+   {
+    "prefill": 477.9,
+    "cpu_idle_before": 92.52
+   },
+   {
+    "prefill": 391.9,
+    "cpu_idle_before": 89.49
+   },
+   {
+    "prefill": 475.5,
+    "cpu_idle_before": 89.18
+   },
+   {
+    "prefill": 483.8,
+    "cpu_idle_before": 92.51
+   },
+   {
+    "prefill": 368.2,
+    "cpu_idle_before": 93.3
+   }
+  ],
+  "llama.cpp t8|CPU|int8": [
+   {
+    "prefill": 277.0,
+    "cpu_idle_before": 81.59
+   },
+   {
+    "prefill": 336.1,
+    "cpu_idle_before": 84.76
+   },
+   {
+    "prefill": 352.0,
+    "cpu_idle_before": 87.0
+   },
+   {
+    "prefill": 351.4,
+    "cpu_idle_before": 92.64
+   },
+   {
+    "prefill": 328.0,
+    "cpu_idle_before": 90.56
+   }
+  ],
+  "llama.cpp t4|CPU|int4": [
+   {
+    "prefill": 329.4,
+    "cpu_idle_before": 93.35
+   },
+   {
+    "prefill": 321.9,
+    "cpu_idle_before": 83.17
+   },
+   {
+    "prefill": 329.0,
+    "cpu_idle_before": 92.47
+   },
+   {
+    "prefill": 325.6,
+    "cpu_idle_before": 88.8
+   },
+   {
+    "prefill": 329.9,
+    "cpu_idle_before": 93.8
+   }
+  ],
+  "llama.cpp t5|CPU|int4": [
+   {
+    "prefill": 359.2,
+    "cpu_idle_before": 92.8
+   },
+   {
+    "prefill": 358.5,
+    "cpu_idle_before": 92.27
+   },
+   {
+    "prefill": 359.8,
+    "cpu_idle_before": 92.17
+   },
+   {
+    "prefill": 360.6,
+    "cpu_idle_before": 83.21
+   },
+   {
+    "prefill": 360.7,
+    "cpu_idle_before": 91.23
+   }
+  ],
+  "llama.cpp t6|CPU|int4": [
+   {
+    "prefill": 427.9,
+    "cpu_idle_before": 92.15
+   },
+   {
+    "prefill": 418.6,
+    "cpu_idle_before": 90.72
+   },
+   {
+    "prefill": 338.7,
+    "cpu_idle_before": 92.71
+   },
+   {
+    "prefill": 423.7,
+    "cpu_idle_before": 86.16
+   },
+   {
+    "prefill": 427.3,
+    "cpu_idle_before": 92.51
+   }
+  ],
+  "llama.cpp t7|CPU|int4": [
+   {
+    "prefill": 523.1,
+    "cpu_idle_before": 85.4
+   },
+   {
+    "prefill": 514.6,
+    "cpu_idle_before": 92.66
+   },
+   {
+    "prefill": 479.5,
+    "cpu_idle_before": 90.18
+   },
+   {
+    "prefill": 471.7,
+    "cpu_idle_before": 86.79
+   },
+   {
+    "prefill": 523.6,
+    "cpu_idle_before": 92.94
+   }
+  ],
+  "llama.cpp t8|CPU|int4": [
+   {
+    "prefill": 434.3,
+    "cpu_idle_before": 91.3
+   },
+   {
+    "prefill": 431.2,
+    "cpu_idle_before": 91.4
+   },
+   {
+    "prefill": 345.5,
+    "cpu_idle_before": 87.96
+   },
+   {
+    "prefill": 411.0,
+    "cpu_idle_before": 89.61
+   },
+   {
+    "prefill": 229.6,
+    "cpu_idle_before": 90.81
+   }
+  ]
+ }
+}

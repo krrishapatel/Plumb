@@ -6,7 +6,7 @@
 
 An LLM inference engine written from scratch in Rust, checked against PyTorch at every layer.
 
-It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) and [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) (a Llama-style model) on the CPU or on an Apple GPU with Metal, from the command line or as a server that answers many people at once. No ML framework is used: the tokenizer, sampling, KV cache, batching, int8/int4 quantization, HTTP server, and every kernel are in `src/`, in about 5,000 lines of Rust and Metal counting comments and unit tests.
+It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) and [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) (a Llama-style model) on the CPU or on an Apple GPU with Metal, from the command line or as a server that answers many people at once. No ML framework is used: the tokenizer, sampling, KV cache, batching, int8/int4 quantization, HTTP server, and every kernel are in `src/`, in about 5,700 lines of Rust and Metal counting comments and unit tests.
 
 The name comes from a plumb line, the weighted string builders use to check that a wall is truly vertical. The main idea of this project is checking: every one of the 219 intermediate tensors in a Qwen forward pass is compared against PyTorch, with a tolerance that is measured instead of guessed.
 
@@ -56,7 +56,7 @@ I started with only end to end and a fixed tolerance. It broke on a longer promp
 
 **Huge activations in Qwen.** On a 59-token prompt, plumb's end-to-end error jumped 26x at layer 21. The attention and MLP outputs in that layer were fine. The jump was at the residual add. At token 0, dimension 62, the residual stream holds about 1657. Layer 21's MLP outputs about -1617 at the same spot, and the sum is about 40. Both plumb and PyTorch carry about 0.004 of normal rounding error on each of those big numbers. Next to 40, that is a large relative error. PyTorch's two errors happened to cancel; plumb's did not. This pattern (a few huge values in the residual stream that later layers cancel) is a known behavior of LLMs, often called massive activations. It is why the isolated mode exists: it separates "this layer is wrong" from "this layer inherited error from earlier".
 
-**Precision in RMSNorm.** The isolated mode also shows why RMSNorm needs care. It adds up 896 squares, and when one square is 2.7 million, the small squares added after it lose their low bits in float32. plumb sums them in float64, as llama.cpp does.
+**Precision in RMSNorm.** The isolated mode also shows why RMSNorm needs care. It adds up 896 squares, and when one square is 2.7 million, the small squares added after it lose their low bits in float32. With the whole step in float32, the harness flags `layers.5.post_norm` at 14 times PyTorch's error on its default prompt. plumb sums the squares in float64, as llama.cpp does.
 
 ### Current results
 
@@ -64,9 +64,9 @@ Three prompts: a fact (13 tokens), code (17 tokens), and a story (59 tokens), on
 
 | backend | prompt | isolated checkpoints passing | plumb error at or below PyTorch's | largest plumb error (isolated) | same next token as float64 (end to end) |
 |---|---|---|---|---|---|
-| CPU | fact | 219 / 219 | 192 / 218 | 1.3e-5 | 13 / 13 |
-| CPU | code | 219 / 219 | 192 / 218 | 8.6e-6 | 17 / 17 |
-| CPU | story | 219 / 219 | 191 / 218 | 1.1e-5 | 59 / 59 |
+| CPU | fact | 219 / 219 | 191 / 218 | 6.5e-6 | 13 / 13 |
+| CPU | code | 219 / 219 | 188 / 218 | 1.4e-5 | 17 / 17 |
+| CPU | story | 219 / 219 | 189 / 218 | 1.9e-5 | 59 / 59 |
 | Metal | fact | 219 / 219 | 193 / 218 | 7.5e-6 | 13 / 13 |
 | Metal | code | 219 / 219 | 167 / 218 | 4.1e-5 | 17 / 17 |
 | Metal | story | 219 / 219 | 167 / 218 | 3.0e-5 | 59 / 59 |
@@ -75,7 +75,7 @@ SmolLM2 goes through the same harness on the fact prompt: 273 of 273 checkpoints
 
 (The embedding is exact on both sides, so it is left out of the middle column.)
 
-Where plumb's error is above PyTorch's on the CPU, it is almost always a norm output, and the difference is about one float32 rounding step (plumb's error there is never above 5e-7). For those cases the harness has a floor: errors under 1e-6 pass, since that is within about 8 float32 rounding steps and the ratio between two numbers that small is mostly noise.
+Where plumb's error is above PyTorch's on the CPU, it is almost always a norm output, where the difference is about one float32 rounding step. The few others are MLP and projection outputs, at up to 1.7 times PyTorch's error and never above 2.3e-6. For the smallest errors the harness has a floor: errors under 1e-6 pass, since that is within about 8 float32 rounding steps and the ratio between two numbers that small is mostly noise.
 
 On Metal, prompts of 16 tokens or more use the tiled matrix-unit kernel, which adds in blocks of 8 and so in a different order. Its error is up to 1.8 times PyTorch's at some checkpoints, inside the 4x bar.
 
@@ -146,6 +146,8 @@ src/safetensors.rs   reads the weights file (memory-mapped)
 src/config.rs        model shape from config.json
 src/weights.rs       one weight matrix in f32, bf16, int8 or int4, and the quantizers
 src/ops.rs           CPU math: linear (matmul), RMSNorm, RoPE, softmax, attention, SiLU
+src/simd.rs          several dot products side by side with NEON
+src/sme.rs           matmul on the M4's matrix unit (SME2), in assembly
 src/model.rs         the model on the CPU, with the KV cache
 src/metal.rs         the same model on the GPU: buffers, kernel launches, debug taps
 src/kernels.metal    GPU kernels: three matmul paths, RMSNorm, RoPE, attention, and small ones
@@ -213,50 +215,75 @@ So at matched settings plumb's int4 is within 0.3 perplexity of MLX's, and bette
 
 ### Speed and memory
 
-Machine: Apple M4, macOS 26.6.2. Workload: 512-token prompt, 128 generated tokens, greedy. Median of 3 runs.
+Machine: Apple M4, macOS 26.6.2. Workload: 512-token prompt, 128 generated tokens, greedy. Median of 5 runs.
 
 | engine | device | weights | prefill (tok/s) | decode (tok/s) | peak memory (MB) |
 |---|---|---|---|---|---|
-| plumb | CPU | bf16 | 40 | 16.2 | 1423 |
-| plumb | CPU | int8 | 63 | 24.8 | 1649 |
-| plumb | CPU | int4 | 63 | 12.3 | 1536 |
-| PyTorch | CPU | f32 | 343 | 19.5 | 3163 |
-| PyTorch | CPU | bf16 | 47 | 22.8 | 1488 |
-| plumb | Metal | bf16 | 749 | 32.9 | 2059 |
-| plumb | Metal | int8 | 655 | 42.4 | 1649 |
-| plumb | Metal | int4 | 622 | 49.9 | 1538 |
-| MLX | Metal | bf16 | 1174 | 51.1 | 1345 |
-| MLX | Metal | int8 (bf16 embedding) | 1243 | 66.0 | 1298 |
-| MLX | Metal | int4 (bf16 embedding) | 1256 | 81.7 | 1319 |
-| MLX | Metal | int4 (MLX default, group 64) | 1319 | 114.7 | 1374 |
+| plumb | CPU | bf16 | 597 | 26.7 | 1937 |
+| plumb | CPU | int8 | 524 | 34.0 | 1361 |
+| plumb | CPU | int4 | 526 | 30.7 | 1256 |
+| PyTorch | CPU | f32 | 964 | 21.1 | 2312 |
+| PyTorch | CPU | bf16 | 65 | 26.2 | 1364 |
+| plumb | Metal | bf16 | 575 | 45.9 | 1985 |
+| plumb | Metal | int8 | 651 | 75.8 | 1650 |
+| plumb | Metal | int4 | 868 | 85.5 | 1539 |
+| MLX | Metal | bf16 | 1333 | 48.4 | 1345 |
+| MLX | Metal | int8 (bf16 embedding) | 1285 | 67.0 | 1180 |
+| MLX | Metal | int4 (bf16 embedding) | 1226 | 74.7 | 1152 |
+| MLX | Metal | int4 (MLX default, group 64) | 1444 | 113.6 | 1374 |
 
-Prefill is processing the prompt. Decode is generating one token at a time with the KV cache. The machine had other work running (iCloud sync, Spotlight), so single runs moved by up to about 15%.
+Prefill is processing the prompt. Decode is generating one token at a time with the KV cache. The engines take turns for 5 rounds, and each run first waits up to 40 seconds for the CPU to be at least 80% idle. The CPU and Metal rows are from separate sessions. PyTorch and MLX get a warm-up pass first; plumb is timed on its first pass. Single runs still moved: plumb's bf16 CPU prefill ranged from 415 to 733 tok/s. Every run is in [`reports/bench-2026-12-30.json`](reports/bench-2026-12-30.json).
 
 What the table shows:
 
-- **On the GPU,** plumb decodes at 33 tok/s in bf16 and 50 in int4, about 60 to 65% of MLX's speed at the same settings. The faster attention kernel below came after this table.
-- **Smaller weights speed up decode, as expected.** On Metal, int8 is 1.3 times and int4 1.5 times faster than bf16 at decode.
-- **On the CPU, plumb decodes about as fast as PyTorch,** and plumb's int8 is the fastest CPU option (24.8 tok/s). PyTorch f32 prefill is much faster (343 vs 40 tok/s) because it calls Apple's Accelerate library, which uses the M4's matrix coprocessor.
+- **On the GPU,** plumb decodes at about MLX's speed at the same settings: 46 tok/s against 48 in bf16, and 86 against 75 in int4. MLX's default int4, which also quantizes the embedding, is faster at 114. MLX reads prompts 1.4 to 2.3 times faster than plumb.
+- **Smaller weights speed up decode, as expected.** On Metal, int8 is 1.7 times and int4 1.9 times faster than bf16 at decode.
+- **On the CPU,** plumb's int8 is the fastest at decode, at 34 tok/s against 26 for PyTorch's faster setting. In bf16 the two are level. PyTorch in f32 reads prompts 1.6 to 1.8 times faster than plumb.
 - **Memory is measured differently per engine.** plumb and PyTorch report the peak memory of the whole process. MLX reports its own peak GPU allocation. plumb's Metal runs also count the weights twice, once as loaded from the file and once in GPU buffers, because the CPU copy is kept around.
 
 The workload is fixed by `harness/bench.py`. Each engine runs in its own process, one at a time.
 
 ### Against llama.cpp
 
-llama.cpp (build 12977) on the same model, converted to GGUF with its own script and quantized with `llama-quantize`. Measured with `llama-bench`: prefill on a 512-token prompt, decode as 128 tokens generated after 512 tokens of context, mean of 3 runs, 4 CPU threads. Raw output is in [`reports/llama-cpp-bench.jsonl`](reports/llama-cpp-bench.jsonl). plumb's numbers are from the table above.
+llama.cpp (build 12977) on the same model, converted to GGUF with its own script and quantized with `llama-quantize`. Measured with `llama-bench`: prefill on a 512-token prompt, decode as 128 tokens generated after 512 tokens of context, 4 CPU threads. plumb and llama.cpp took turns for 5 rounds in a separate session from the table above, so plumb's numbers differ a little. Medians, in tokens per second. Raw output is in [`reports/llama-cpp-bench.jsonl`](reports/llama-cpp-bench.jsonl).
 
 | device | weights | llama.cpp prefill | plumb prefill | llama.cpp decode | plumb decode |
 |---|---|---|---|---|---|
-| Metal | bf16 | 1,072 | 749 | 38.9 | 32.9 |
-| Metal | int8 (Q8_0), bf16 embedding | 939 | 655 | 47.8 | 42.4 |
-| Metal | int4 (Q4_0), bf16 embedding | 1,018 | 622 | 67.9 | 49.9 |
-| Metal | int4 (Q4_0), embedding quantized too (llama.cpp's default) | 1,240 | | 80.1 | |
-| CPU | bf16 | 335 | 40 | 4.5 | 16.2 |
-| CPU | int8 (Q8_0), bf16 embedding | 304 | 63 | 14.0 | 24.8 |
-| CPU | int4 (Q4_0), bf16 embedding | 302 | 63 | 11.4 | 12.3 |
-| CPU | int4 (Q4_0), embedding quantized too (llama.cpp's default) | 321 | | 60.6 | |
+| Metal | bf16 | 1,021 | 643 | 48.1 | 50.5 |
+| Metal | int8 (Q8_0), bf16 embedding | 1,088 | 645 | 62.3 | 73.9 |
+| Metal | int4 (Q4_0), bf16 embedding | 1,107 | 950 | 90.0 | 86.1 |
+| Metal | int4 (Q4_0), embedding quantized too (llama.cpp's default) | 1,216 |  | 109.9 |  |
+| CPU | bf16 | 332 | 506 | 5.2 | 27.2 |
+| CPU | int8 (Q8_0), bf16 embedding | 313 | 569 | 15.4 | 34.1 |
+| CPU | int4 (Q4_0), bf16 embedding | 328 | 564 | 14.9 | 29.5 |
+| CPU | int4 (Q4_0), embedding quantized too (llama.cpp's default) | 339 |  | 61.8 |  |
 
-All in tokens per second, measured before the decode attention change in the next section. On the GPU, plumb's decode was 73 to 89% of llama.cpp's at matched settings, and prefill is 60 to 70%. On the CPU, llama.cpp's prefill is 5 to 8 times faster, for the same reason as PyTorch: its matmul uses Apple's matrix hardware. plumb decodes faster on the CPU when the 151936 x 896 output layer is kept in bf16. llama.cpp's CPU path is slow on bf16, and that one matrix is over a quarter of the model. Once it is quantized too, llama.cpp's CPU decode jumps to 60 tok/s.
+On the GPU, plumb decodes at 96 to 119% of llama.cpp's speed at matched settings, and reads prompts at 59 to 86% of it.
+
+On the CPU, plumb reads prompts 1.5 to 1.8 times faster than llama.cpp with 4 threads. llama.cpp's best thread count depends on the weights, so I also ran its prefill with 4 to 8 threads, taking turns with plumb:
+
+| weights | llama.cpp's best | threads | plumb |
+|---|---|---|---|
+| bf16 | 344 | 4 | 597 |
+| int8 | 475 | 7 | 524 |
+| int4 | 515 | 7 | 526 |
+
+So plumb is 1.7 times faster in bf16, 1.1 times in int8, and level in int4.
+
+plumb also decodes faster on the CPU when the 151936 x 896 output layer is kept in bf16. llama.cpp's CPU path is slow on bf16, and that one matrix is over a quarter of the model. Once it is quantized too, llama.cpp's CPU decode jumps to 62 tok/s.
+
+### Faster CPU prefill
+
+Reading a prompt on the CPU is almost all matrix multiplication. That now runs on the M4's matrix unit, through a kernel written in assembly (`src/sme.rs`). One instruction multiplies 16 weight rows by 16 input rows for one feature. Chips without SME2 use NEON kernels that run several dot products side by side (`src/simd.rs`), and RoPE, SiLU, RMSNorm and attention are split across cores.
+
+Old and new builds run back to back on the same 512-token prompt, median speedup:
+
+| weights | prefill speedup | pairs of runs |
+|---|---|---|
+| bf16 | 5.9x | 16 |
+| int8 | 4.6x | 10 |
+
+Loading a model as int4 is about 7 times faster, because the search for each group's scale now uses every core and tries 8 scales at a time. The NEON path gives the same bits as before at all 219 checkpoints of the harness. The matrix unit rounds once per multiply-add, so its logits differ slightly, by about 0.0002 at most in the prompts I compared, and it passes the same float64 harness. `PLUMB_NO_SME=1` turns it off, and `cargo run --release --example bench_prefill` times each operation.
 
 ### Faster decoding
 
@@ -317,12 +344,12 @@ The same check as the harness, pointed at llama.cpp: every engine runs the same 
 
 | tokens | PyTorch f32 | plumb CPU | plumb Metal | llama.cpp CPU, f32 cache | llama.cpp Metal, f32 cache | llama.cpp Metal, defaults |
 |---|---|---|---|---|---|---|
-| 8 | 2.2e-5 | 1.2e-5 | 1.2e-5 | 9.0e-4 | 9.0e-4 | 7.9e-3 |
+| 8 | 2.2e-5 | 7.4e-6 | 1.2e-5 | 9.0e-4 | 9.0e-4 | 7.9e-3 |
 | 16 | 3.5e-5 | 1.5e-5 | 3.2e-5 | 9.2e-4 | 9.1e-4 | 6.0e-3 |
-| 17 | 4.0e-5 | 1.6e-5 | 4.4e-5 | 7.3e-4 | 1.0e-2 | 8.1e-3 |
-| 32 | 4.0e-5 | 1.5e-5 | 4.5e-5 | 4.8e-4 | 1.4e-2 | 1.0e-2 |
-| 64 | 6.0e-5 | 1.4e-5 | 4.0e-5 | 3.2e-4 | 1.3e-2 | 9.9e-3 |
-| 512 | 6.3e-5 | 1.1e-5 | 4.9e-5 | 8.2e-5 | 7.0e-3 | 8.7e-3 |
+| 17 | 4.0e-5 | 1.9e-5 | 4.4e-5 | 7.3e-4 | 1.0e-2 | 8.1e-3 |
+| 32 | 4.0e-5 | 2.8e-5 | 4.5e-5 | 4.8e-4 | 1.4e-2 | 1.0e-2 |
+| 64 | 6.0e-5 | 1.6e-5 | 4.0e-5 | 3.2e-4 | 1.3e-2 | 9.9e-3 |
+| 512 | 6.3e-5 | 1.7e-5 | 4.9e-5 | 8.2e-5 | 7.0e-3 | 8.7e-3 |
 
 The differences come from where each engine rounds:
 
