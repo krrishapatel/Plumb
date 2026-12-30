@@ -292,7 +292,7 @@ impl Model {
             tap(&name("post_norm"), &[n, h], &hn);
             let gate = ops::linear(&hn, n, &l.gate_w, None);
             let up = ops::linear(&hn, n, &l.up_w, None);
-            let act: Vec<f32> = gate.iter().zip(&up).map(|(g, u)| ops::silu(*g) * u).collect();
+            let act = ops::silu_mul(&gate, &up);
             let mlp_out = ops::linear(&act, n, &l.down_w, None);
             tap(&name("mlp"), &[n, h], &mlp_out);
             for (xi, mi) in x.iter_mut().zip(&mlp_out) {

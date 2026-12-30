@@ -11,6 +11,10 @@ pub mod ops;
 pub mod safetensors;
 pub mod sampler;
 pub mod serve;
+#[cfg(target_arch = "aarch64")]
+pub mod simd;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub mod sme;
 pub mod tokenizer;
 pub mod weights;
 

@@ -17,6 +17,8 @@
 //! as f32 (`row_f32`), into a small buffer that stays in the L1 cache, and
 //! then does an ordinary f32 dot product.
 
+use rayon::prelude::*;
+
 /// Weights per quantization group in Q4. Same as llama.cpp's Q4_0.
 pub const Q4_GROUP: usize = 32;
 
@@ -191,6 +193,41 @@ impl Weight {
         }
     }
 
+    /// `dot_row` for out.len() rows starting at `first`. On Arm, 4 rows run
+    /// side by side (see simd.rs); the results are the same bits either way.
+    pub fn dot_rows(&self, first: usize, x: &[f32], out: &mut [f32]) {
+        #[allow(unused_mut)]
+        let mut done = 0;
+        #[cfg(target_arch = "aarch64")]
+        {
+            use crate::simd;
+            let c = self.cols;
+            assert_eq!(x.len(), c);
+            for four in out.chunks_exact_mut(simd::ROWS) {
+                let r = first + done;
+                let span = r * c..(r + simd::ROWS) * c;
+                let vals = match &self.data {
+                    Data::F32(v) => simd::dot_rows_f32(&v[span], c, x),
+                    Data::Bf16(v) => simd::dot_rows_bf16(&v[span], x),
+                    Data::Q8 { q, scales } => {
+                        let raw = simd::dot_rows_q8(&q[span], x);
+                        std::array::from_fn(|i| raw[i] * scales[r + i])
+                    }
+                    Data::Q4 { packed, scales } => simd::dot_rows_q4(
+                        &packed[span.start / 2..span.end / 2],
+                        &scales[span.start / Q4_GROUP..span.end / Q4_GROUP],
+                        x,
+                    ),
+                };
+                four.copy_from_slice(&vals);
+                done += simd::ROWS;
+            }
+        }
+        for (i, o) in out.iter_mut().enumerate().skip(done) {
+            *o = self.dot_row(first + i, x);
+        }
+    }
+
     /// Memory used by the weights, in bytes.
     pub fn bytes(&self) -> usize {
         match &self.data {
@@ -255,15 +292,24 @@ fn quantize_q4(values: &[f32], cols: usize) -> Data {
         cols.is_multiple_of(Q4_GROUP),
         "Q4 needs cols to be a multiple of {Q4_GROUP}"
     );
-    let mut packed = Vec::with_capacity(values.len() / 2);
-    let mut scales = Vec::with_capacity(values.len() / Q4_GROUP);
-    for group in values.chunks_exact(Q4_GROUP) {
-        let (scale, q) = best_q4_group(group);
-        scales.push(scale);
-        for i in 0..Q4_GROUP / 2 {
-            packed.push(((q[i] + 8) as u8) | (((q[i + Q4_GROUP / 2] + 8) as u8) << 4));
-        }
-    }
+    // Groups do not depend on each other, so the cores share them out.
+    const GROUPS_PER_TASK: usize = 1024;
+    let mut packed = vec![0u8; values.len() / 2];
+    let mut scales = vec![0.0f32; values.len() / Q4_GROUP];
+    values
+        .par_chunks(GROUPS_PER_TASK * Q4_GROUP)
+        .zip(packed.par_chunks_mut(GROUPS_PER_TASK * Q4_GROUP / 2))
+        .zip(scales.par_chunks_mut(GROUPS_PER_TASK))
+        .for_each(|((values, packed), scales)| {
+            let groups = values.chunks_exact(Q4_GROUP).zip(packed.chunks_exact_mut(Q4_GROUP / 2));
+            for ((group, bytes), out) in groups.zip(scales) {
+                let (scale, q) = best_q4_group(group);
+                *out = scale;
+                for (i, b) in bytes.iter_mut().enumerate() {
+                    *b = ((q[i] + 8) as u8) | (((q[i + Q4_GROUP / 2] + 8) as u8) << 4);
+                }
+            }
+        });
     Data::Q4 { packed, scales }
 }
 
@@ -283,23 +329,43 @@ fn q4_round(group: &[f32], scale: f32) -> ([i8; Q4_GROUP], f32) {
     (q, err)
 }
 
+/// The error `q4_round` would report for 8 scales, side by side. Each scale
+/// has its own running sum, so the numbers are the same ones, in the same
+/// order, as 8 separate calls.
+fn q4_errors(group: &[f32], scales: &[f32; 8]) -> [f32; 8] {
+    let mut err = [0.0f32; 8];
+    for &v in group {
+        for i in 0..8 {
+            let e = v - (v / scales[i]).round().clamp(-8.0, 7.0) * scales[i];
+            err[i] += e * e;
+        }
+    }
+    err
+}
+
 fn best_q4_group(group: &[f32]) -> (f32, [i8; Q4_GROUP]) {
     let naive = naive_q4_scale(group);
     let max = naive * 7.0;
-    let (mut best_scale, (mut best_q, mut best_err)) = (naive, q4_round(group, naive));
     if max == 0.0 {
-        return (best_scale, best_q);
+        return (naive, q4_round(group, naive).0);
     }
-    // Candidate scales: max / L for L from 5.0 to 9.0 in steps of 0.1, both signs.
+    // The naive scale, then max / L for L from 5.0 to 9.0 in steps of 0.1,
+    // both signs. The first of the best wins.
+    let mut scales = [naive; 88];
     for i in 0..=40 {
-        for sign in [1.0, -1.0] {
-            let scale = sign * max / (5.0 + 0.1 * i as f32);
-            let (q, err) = q4_round(group, scale);
+        for (j, sign) in [1.0, -1.0].into_iter().enumerate() {
+            scales[1 + 2 * i + j] = sign * max / (5.0 + 0.1 * i as f32);
+        }
+    }
+    let (mut best_scale, mut best_err) = (naive, f32::INFINITY);
+    for eight in scales.as_chunks::<8>().0 {
+        for (scale, err) in eight.iter().zip(q4_errors(group, eight)) {
             if err < best_err {
-                (best_scale, best_q, best_err) = (scale, q, err);
+                (best_scale, best_err) = (*scale, err);
             }
         }
     }
+    let (best_q, _) = q4_round(group, best_scale);
     // Least-squares scale for these integers: minimizes sum (v - s*q)^2.
     let (num, den) = group.iter().zip(&best_q).fold((0.0, 0.0), |(n, d), (&v, &q)| {
         (n + v * q as f32, d + (q as f32).powi(2))
@@ -394,6 +460,25 @@ mod tests {
                     (got - want).abs() <= 1e-5 * (1.0 + want.abs()),
                     "{format:?} row {r}: {got} vs {want}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn dot_rows_is_bit_identical_to_dot_row() {
+        // 7 rows: one block of 4 and 3 left over. 100 columns leave a tail.
+        for (format, cols) in [
+            (Format::F32, 100),
+            (Format::Bf16, 100),
+            (Format::Q8, 100),
+            (Format::Q4, 96),
+        ] {
+            let w = Weight::new(sample(7, cols), 7, cols, format);
+            let x: Vec<f32> = (0..cols).map(|i| (i as f32 * 0.3).cos() * 3.0).collect();
+            let mut got = vec![0.0; 7];
+            w.dot_rows(0, &x, &mut got);
+            for (r, g) in got.iter().enumerate() {
+                assert_eq!(g.to_bits(), w.dot_row(r, &x).to_bits(), "{format:?} row {r}");
             }
         }
     }

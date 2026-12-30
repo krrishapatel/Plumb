@@ -2,8 +2,8 @@
 //! order: a matrix with `rows` rows and `cols` columns stores element
 //! (r, c) at index r * cols + c.
 //!
-//! Nothing here is clever yet. The goal for milestone 1 is to be correct
-//! and easy to read. Speed comes later (milestones 3 and 5).
+//! These are the plain versions. The matmul hands its inner loops to simd.rs
+//! (NEON) or sme.rs (Apple's matrix unit) when the CPU has them.
 
 use rayon::prelude::*;
 
@@ -47,7 +47,7 @@ pub fn dot(a: &[f32], b: &[f32]) -> f32 {
 /// b is [m] or absent.
 /// Returns y as [n, m].
 ///
-/// The work is split across CPU cores by output feature, in blocks of 16
+/// The work is split across CPU cores by output feature, in blocks of 48
 /// rows, using rayon's thread pool (threads are started once, not per
 /// call). Each block fills its own contiguous slice of y transposed
 /// ([m, n]), so no two threads write the same memory. Then we transpose back.
@@ -58,31 +58,57 @@ pub fn linear(x: &[f32], n: usize, w: &Weight, b: Option<&[f32]>) -> Vec<f32> {
         assert_eq!(b.len(), m, "bias has wrong size");
     }
 
-    const ROWS_PER_TASK: usize = 16;
+    const ROWS_PER_TASK: usize = 48;
     // With few input rows, read each weight straight from its stored
     // format. With many, widen each weight row once and reuse it.
     const FUSED_MAX_ROWS: usize = 4;
     let mut yt = vec![0.0f32; m * n];
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    let packed = (n > FUSED_MAX_ROWS && crate::sme::available()).then(|| {
+        use crate::sme::{LANES, pack, panel_len};
+        let mut panels = vec![0.0f32; n.div_ceil(LANES) * panel_len(k)];
+        let tasks = panels.par_chunks_mut(panel_len(k)).zip(x.par_chunks(LANES * k));
+        tasks.for_each(|(panel, rows)| pack(rows, k, panel));
+        panels
+    });
     yt.par_chunks_mut(ROWS_PER_TASK * n)
         .enumerate()
         .for_each(|(task, chunk)| {
-            let mut w_row = if n > FUSED_MAX_ROWS {
-                vec![0.0f32; k]
+            let first = task * ROWS_PER_TASK;
+            let rows = chunk.len() / n;
+            if n == 1 {
+                w.dot_rows(first, x, chunk);
+            } else if n <= FUSED_MAX_ROWS {
+                let mut col = [0.0f32; ROWS_PER_TASK];
+                for r in 0..n {
+                    w.dot_rows(first, &x[r * k..(r + 1) * k], &mut col[..rows]);
+                    for (j, v) in col[..rows].iter().enumerate() {
+                        chunk[j * n + r] = *v;
+                    }
+                }
             } else {
-                Vec::new()
-            };
-            for (local, out_row) in chunk.chunks_mut(n).enumerate() {
-                let j = task * ROWS_PER_TASK + local;
-                let bias = b.map_or(0.0, |b| b[j]);
-                if n <= FUSED_MAX_ROWS {
-                    for (r, out) in out_row.iter_mut().enumerate() {
-                        *out = w.dot_row(j, &x[r * k..(r + 1) * k]) + bias;
+                let mut wide = vec![0.0f32; rows * k];
+                for (j, row) in wide.chunks_exact_mut(k).enumerate() {
+                    w.row_f32(first + j, row);
+                }
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                if let Some(packed) = &packed {
+                    use crate::sme::{LANES, multiply, pack, panel_len};
+                    let mut w_panel = vec![0.0f32; panel_len(k)];
+                    let mut scratch = Vec::new();
+                    for (rows, out) in wide.chunks(LANES * k).zip(chunk.chunks_mut(LANES * n)) {
+                        pack(rows, k, &mut w_panel);
+                        multiply(&w_panel, packed, k, n, &mut scratch, out);
                     }
                 } else {
-                    w.row_f32(j, &mut w_row);
-                    for (r, out) in out_row.iter_mut().enumerate() {
-                        *out = dot(&x[r * k..(r + 1) * k], &w_row) + bias;
-                    }
+                    dot_many(x, n, &wide, k, chunk);
+                }
+                #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+                dot_many(x, n, &wide, k, chunk);
+            }
+            if let Some(b) = b {
+                for (row, bias) in chunk.chunks_exact_mut(n).zip(&b[first..]) {
+                    row.iter_mut().for_each(|v| *v += bias);
                 }
             }
         });
@@ -90,14 +116,39 @@ pub fn linear(x: &[f32], n: usize, w: &Weight, b: Option<&[f32]>) -> Vec<f32> {
     if n == 1 {
         return yt;
     }
+    // Transpose 16 tokens at a time, so each step down a column of yt reuses
+    // the cache line it just loaded.
+    const TOKENS_PER_TASK: usize = 16;
     let mut y = vec![0.0f32; n * m];
-    for j in 0..m {
-        for r in 0..n {
-            y[r * m + j] = yt[j * n + r];
-        }
-    }
+    y.par_chunks_mut(TOKENS_PER_TASK * m)
+        .enumerate()
+        .for_each(|(task, chunk)| {
+            let first = task * TOKENS_PER_TASK;
+            for (j, col) in yt.chunks_exact(n).enumerate() {
+                for (r, row) in chunk.chunks_exact_mut(m).enumerate() {
+                    row[j] = col[first + r];
+                }
+            }
+        });
     y
 }
+
+/// Every row of x ([n, k]) dotted with every row of w ([m, k]), into out
+/// ([m, n]). Each value is exactly `dot` of the two rows.
+fn dot_many(x: &[f32], n: usize, w: &[f32], k: usize, out: &mut [f32]) {
+    #[cfg(target_arch = "aarch64")]
+    crate::simd::dot_many(x, n, w, k, out);
+    #[cfg(not(target_arch = "aarch64"))]
+    for (w_row, out_row) in w.chunks_exact(k).zip(out.chunks_exact_mut(n)) {
+        for (x_row, o) in x.chunks_exact(k).zip(out_row) {
+            *o = dot(x_row, w_row);
+        }
+    }
+}
+
+/// With fewer tokens than this, the small per-token ops below run on one
+/// core: handing them out would take longer than doing them.
+const PARALLEL_MIN: usize = 16;
 
 /// RMSNorm, applied to each row of x (each token) independently:
 ///
@@ -117,7 +168,7 @@ pub fn linear(x: &[f32], n: usize, w: &Weight, b: Option<&[f32]>) -> Vec<f32> {
 pub fn rms_norm(x: &[f32], dim: usize, weight: &[f32], eps: f32) -> Vec<f32> {
     assert_eq!(weight.len(), dim);
     let mut out = vec![0.0f32; x.len()];
-    for (row, out_row) in x.chunks_exact(dim).zip(out.chunks_exact_mut(dim)) {
+    let norm = |(row, out_row): (&[f32], &mut [f32])| {
         let sum_sq: f64 = row.iter().map(|&v| v as f64 * v as f64).sum();
         // The scale is also computed in f64 and rounded once at the end.
         // In f32, sqrt and then divide would round twice.
@@ -125,6 +176,13 @@ pub fn rms_norm(x: &[f32], dim: usize, weight: &[f32], eps: f32) -> Vec<f32> {
         for i in 0..dim {
             out_row[i] = row[i] * scale * weight[i];
         }
+    };
+    if x.len() < PARALLEL_MIN * dim {
+        x.chunks_exact(dim).zip(out.chunks_exact_mut(dim)).for_each(norm);
+    } else {
+        x.par_chunks_exact(dim)
+            .zip(out.par_chunks_exact_mut(dim))
+            .for_each(norm);
     }
     out
 }
@@ -160,20 +218,24 @@ pub fn rope_inv_freq(head_dim: usize, theta: f32) -> Vec<f32> {
 /// the layer-by-layer harness exists to catch.
 pub fn apply_rope(x: &mut [f32], n: usize, heads: usize, head_dim: usize, start_pos: usize, inv_freq: &[f32]) {
     assert_eq!(x.len(), n * heads * head_dim);
+    assert_eq!(inv_freq.len(), head_dim / 2);
     let half = head_dim / 2;
-    for t in 0..n {
+    let rotate = |(t, row): (usize, &mut [f32])| {
         let pos = (start_pos + t) as f32;
-        for h in 0..heads {
-            let base = t * heads * head_dim + h * head_dim;
-            for i in 0..half {
-                let angle = pos * inv_freq[i];
-                let (sin, cos) = angle.sin_cos();
-                let a = x[base + i];
-                let b = x[base + i + half];
-                x[base + i] = a * cos - b * sin;
-                x[base + i + half] = b * cos + a * sin;
+        // The angles depend only on the position, so all heads share them.
+        let turns: Vec<(f32, f32)> = inv_freq.iter().map(|f| (pos * f).sin_cos()).collect();
+        for head in row.chunks_exact_mut(head_dim) {
+            let (first, second) = head.split_at_mut(half);
+            for ((a, b), (sin, cos)) in first.iter_mut().zip(second).zip(&turns) {
+                (*a, *b) = (*a * cos - *b * sin, *b * cos + *a * sin);
             }
         }
+    };
+    let width = heads * head_dim;
+    if n < PARALLEL_MIN {
+        x.chunks_exact_mut(width).enumerate().for_each(rotate);
+    } else {
+        x.par_chunks_exact_mut(width).enumerate().for_each(rotate);
     }
 }
 
@@ -230,47 +292,100 @@ pub fn causal_attention(
     let q_stride = q_heads * d;
     let kv_stride = kv_heads * d;
 
-    // One [n, d] block per head, computed in parallel, then interleaved.
-    let per_head: Vec<Vec<f32>> = (0..q_heads)
-        .into_par_iter()
-        .map(|h| {
-            let kvh = h / group;
-            let mut out = vec![0.0f32; n * d];
-            let mut scores = vec![0.0f32; total];
-            for t in 0..n {
-                let p = start + t;
+    // One [tokens, d] block per head and group of tokens, computed in
+    // parallel, then interleaved. Later tokens look at more keys, so small
+    // groups keep the cores evenly loaded.
+    const TOKENS_PER_TASK: usize = 32;
+    let tasks: Vec<(usize, usize)> = (0..n)
+        .step_by(TOKENS_PER_TASK)
+        .flat_map(|from| (0..q_heads).map(move |h| (from, h)))
+        .collect();
+    let blocks: Vec<Vec<f32>> = tasks
+        .par_iter()
+        .map(|&(from, h)| {
+            let (keys, values) = (&k[h / group * d..], &v[h / group * d..]);
+            let to = (from + TOKENS_PER_TASK).min(n);
+            let mut out = vec![0.0f32; (to - from) * d];
+            let mut scores = vec![0.0f32; start + to];
+            for (t, o) in (from..to).zip(out.chunks_exact_mut(d)) {
+                let seen = start + t + 1;
                 let q_vec = &q[t * q_stride + h * d..t * q_stride + (h + 1) * d];
-                for s in 0..=p {
-                    let k_vec = &k[s * kv_stride + kvh * d..s * kv_stride + (kvh + 1) * d];
-                    scores[s] = dot(q_vec, k_vec) * scale;
-                }
-                softmax(&mut scores[..=p]);
-                let o = &mut out[t * d..(t + 1) * d];
-                for s in 0..=p {
-                    let w = scores[s];
-                    let v_vec = &v[s * kv_stride + kvh * d..s * kv_stride + (kvh + 1) * d];
-                    for i in 0..d {
-                        o[i] += w * v_vec[i];
-                    }
-                }
+                let scores = &mut scores[..seen];
+                dot_strided(q_vec, keys, kv_stride, scores);
+                scores.iter_mut().for_each(|s| *s *= scale);
+                softmax(scores);
+                weighted_sum(scores, values, kv_stride, o);
             }
             out
         })
         .collect();
 
     let mut out = vec![0.0f32; n * q_stride];
-    for (h, block) in per_head.iter().enumerate() {
-        for t in 0..n {
-            out[t * q_stride + h * d..t * q_stride + (h + 1) * d].copy_from_slice(&block[t * d..(t + 1) * d]);
+    for (&(from, h), block) in tasks.iter().zip(&blocks) {
+        for (i, row) in block.chunks_exact(d).enumerate() {
+            let at = (from + i) * q_stride + h * d;
+            out[at..at + d].copy_from_slice(row);
         }
     }
     out
+}
+
+/// out[i] = dot(q, the row that starts at rows[i * stride]).
+fn dot_strided(q: &[f32], rows: &[f32], stride: usize, out: &mut [f32]) {
+    #[allow(unused_mut)]
+    let mut done = 0;
+    #[cfg(target_arch = "aarch64")]
+    for four in out.chunks_exact_mut(crate::simd::ROWS) {
+        four.copy_from_slice(&crate::simd::dot_rows_f32(&rows[done * stride..], stride, q));
+        done += crate::simd::ROWS;
+    }
+    for (i, o) in out.iter_mut().enumerate().skip(done) {
+        *o = dot(q, &rows[i * stride..][..q.len()]);
+    }
+}
+
+/// out += w[0] * row 0 + w[1] * row 1 + ..., added in that order, where row i
+/// starts at rows[i * stride]. Taking 4 rows per trip through `out` saves
+/// loading and storing it for every row.
+fn weighted_sum(w: &[f32], rows: &[f32], stride: usize, out: &mut [f32]) {
+    let d = out.len();
+    let row = |i: usize| &rows[i * stride..][..d];
+    let fours = w.len() / 4 * 4;
+    for i in (0..fours).step_by(4) {
+        let w: &[f32; 4] = w[i..i + 4].try_into().unwrap();
+        let (r0, r1, r2, r3) = (row(i), row(i + 1), row(i + 2), row(i + 3));
+        for j in 0..d {
+            out[j] = out[j] + w[0] * r0[j] + w[1] * r1[j] + w[2] * r2[j] + w[3] * r3[j];
+        }
+    }
+    for (i, wi) in w.iter().enumerate().skip(fours) {
+        for (o, v) in out.iter_mut().zip(row(i)) {
+            *o += wi * v;
+        }
+    }
 }
 
 /// SiLU (also called swish): x * sigmoid(x). A smooth version of ReLU.
 #[inline]
 pub fn silu(x: f32) -> f32 {
     x / (1.0 + (-x).exp())
+}
+
+/// silu(gate) * up for every element: the middle of the gated MLP.
+pub fn silu_mul(gate: &[f32], up: &[f32]) -> Vec<f32> {
+    const PER_TASK: usize = 4096;
+    assert_eq!(gate.len(), up.len());
+    let mut out = vec![0.0f32; gate.len()];
+    let tasks = out
+        .par_chunks_mut(PER_TASK)
+        .zip(gate.par_chunks(PER_TASK))
+        .zip(up.par_chunks(PER_TASK));
+    tasks.for_each(|((out, gate), up)| {
+        for ((o, g), u) in out.iter_mut().zip(gate).zip(up) {
+            *o = silu(*g) * u;
+        }
+    });
+    out
 }
 
 #[cfg(test)]
