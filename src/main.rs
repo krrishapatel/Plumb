@@ -29,6 +29,26 @@
 //!       residual.0.npy, residual.1.npy, ... and uses them as the input to
 //!       each layer (see model::ResidualOverrides).
 //!
+//!   plumb tokenizer-train --text F --vocab N --out tokenizer.json [--max-bytes N]
+//!       Learn a byte-level BPE tokenizer from a text file (stories separated
+//!       by <|endoftext|>).
+//!
+//!   plumb tokenize --tokenizer F --text F
+//!       Print the token ids of a text file as JSON (for the harness).
+//!
+//!   plumb init --out <dir> --tokenizer F [model shape options]
+//!       Write a freshly initialized model folder.
+//!
+//!   plumb train --out <dir> --tokenizer F --train F --val F [options]
+//!       Train a small Llama from scratch, or resume the run in <dir>.
+//!       Shape: --hidden 256 --layers 6 --heads 8 --kv-heads 4 --inter 688
+//!       Run: --seq 256 --batch 16 --accum 1 --steps 5000 --lr 1e-3 --min-lr 1e-4
+//!            --warmup 200 --weight-decay 0.1 --clip 1 --seed 0 --eval-every 250
+//!            --eval-windows 256 --save-every 250 --train-bytes N
+//!
+//!   plumb grad --model <dir> --tokens 1,2,3 --targets 2,3,4 --batch B --dump <dir> [--adam-steps K --lr LR]
+//!       One forward and backward pass; dumps every gradient (for the harness).
+//!
 //!   plumb perplexity --model <dir> --tokens-file ids.txt [--window N] [--weights FMT]
 //!       Perplexity over a token file (whitespace-separated ids).
 //!
@@ -47,11 +67,14 @@ use plumb::generate::{CpuEngine, Engine, Stats, chat_prompt, generate, generate_
 use plumb::model::Model;
 use plumb::sampler::Sampler;
 use plumb::tokenizer::{StreamDecoder, Tokenizer};
+use plumb::train::{self, Settings};
 use plumb::weights::Format;
 use plumb::{Result, npy};
 
 fn usage() -> ! {
-    eprintln!("usage: plumb generate|serve|forward|perplexity|eval --model <dir> ...  (see src/main.rs for options)");
+    eprintln!(
+        "usage: plumb generate|serve|forward|perplexity|eval|tokenizer-train|tokenize|init|train|grad ...  (see src/main.rs for options)"
+    );
     std::process::exit(2);
 }
 
@@ -111,6 +134,42 @@ fn main() -> Result<()> {
         "perplexity" => cmd_perplexity(&flags),
         "eval" => cmd_eval(&flags),
         "serve" => cmd_serve(&flags),
+        "tokenizer-train" => cmd_tokenizer_train(&flags),
+        "tokenize" => cmd_tokenize(&flags),
+        "init" => {
+            let out = PathBuf::from(flags.get("out").unwrap_or_else(|| usage()));
+            let tok = PathBuf::from(flags.get("tokenizer").unwrap_or_else(|| usage()));
+            let net = train::init_model(&out, &tok, &train_settings(&flags))?;
+            eprintln!("wrote {} with {} parameters", out.display(), net.params.count());
+            Ok(())
+        }
+        "train" => {
+            let path = |name: &str| PathBuf::from(flags.get(name).unwrap_or_else(|| usage()));
+            let out = path("out");
+            let tok = flags
+                .get("tokenizer")
+                .map_or_else(|| out.join("tokenizer.json"), PathBuf::from);
+            train::train(&out, train_settings(&flags), &tok, &path("train"), &path("val"))
+        }
+        "grad" => {
+            let model = PathBuf::from(flags.get("model").unwrap_or_else(|| usage()));
+            let tokens = parse_ids(flags.get("tokens").unwrap_or_else(|| usage()))?;
+            let targets = parse_ids(flags.get("targets").unwrap_or_else(|| usage()))?;
+            let batch: usize = get(&flags, "batch", 1);
+            if tokens.len() != targets.len() || tokens.is_empty() || !tokens.len().is_multiple_of(batch) {
+                return Err("tokens and targets must be the same length, a multiple of --batch".into());
+            }
+            let dump = PathBuf::from(flags.get("dump").unwrap_or_else(|| usage()));
+            train::dump_grads(
+                &model,
+                &tokens,
+                &targets,
+                batch,
+                &dump,
+                get(&flags, "adam-steps", 0),
+                get(&flags, "lr", 1e-3),
+            )
+        }
         _ => usage(),
     }
 }
@@ -126,7 +185,9 @@ fn cmd_generate(flags: &HashMap<String, String>) -> Result<()> {
         }
         None => {
             let prompt = flags.get("prompt").unwrap_or_else(|| usage());
-            tok.encode(&if flags.contains_key("raw") {
+            // A model trained here has no chat format, so its prompt is plain text.
+            let raw = flags.contains_key("raw") || tok.token_id("<|im_start|>").is_none();
+            tok.encode(&if raw {
                 prompt.clone()
             } else {
                 chat_prompt(&model.cfg.model_type, &[("user", prompt)])
@@ -418,5 +479,58 @@ fn cmd_eval(flags: &HashMap<String, String>) -> Result<()> {
             "seconds": t0.elapsed().as_secs_f64(),
         })
     );
+    Ok(())
+}
+
+fn train_settings(flags: &HashMap<String, String>) -> Settings {
+    let d = Settings::default();
+    Settings {
+        hidden: get(flags, "hidden", d.hidden),
+        layers: get(flags, "layers", d.layers),
+        heads: get(flags, "heads", d.heads),
+        kv_heads: get(flags, "kv-heads", d.kv_heads),
+        inter: get(flags, "inter", d.inter),
+        seq: get(flags, "seq", d.seq),
+        batch: get(flags, "batch", d.batch),
+        accum: get(flags, "accum", d.accum),
+        steps: get(flags, "steps", d.steps),
+        lr: get(flags, "lr", d.lr),
+        min_lr: get(flags, "min-lr", d.min_lr),
+        warmup: get(flags, "warmup", d.warmup),
+        weight_decay: get(flags, "weight-decay", d.weight_decay),
+        clip: get(flags, "clip", d.clip),
+        seed: get(flags, "seed", d.seed),
+        eval_every: get(flags, "eval-every", d.eval_every),
+        eval_windows: get(flags, "eval-windows", d.eval_windows),
+        save_every: get(flags, "save-every", d.save_every),
+        rope_theta: get(flags, "rope-theta", d.rope_theta),
+        eps: get(flags, "eps", d.eps),
+        train_bytes: get(flags, "train-bytes", d.train_bytes),
+    }
+}
+
+fn cmd_tokenizer_train(flags: &HashMap<String, String>) -> Result<()> {
+    let text_path = PathBuf::from(flags.get("text").unwrap_or_else(|| usage()));
+    let out = PathBuf::from(flags.get("out").unwrap_or_else(|| usage()));
+    let text = train::data::read_text(&text_path, get(flags, "max-bytes", usize::MAX))?;
+    let t0 = Instant::now();
+    let counts = train::bpe::count_chunks(&text)?;
+    let trained = train::bpe::train(&counts, get(flags, "vocab", 4096));
+    std::fs::write(&out, serde_json::to_string(&train::bpe::tokenizer_json(&trained))?)?;
+    eprintln!(
+        "{} distinct chunks in {} MB of text; {} merges, vocab {} ({:.1?})",
+        counts.len(),
+        text.len() / 1_000_000,
+        trained.merges.len(),
+        trained.vocab.len(),
+        t0.elapsed()
+    );
+    Ok(())
+}
+
+fn cmd_tokenize(flags: &HashMap<String, String>) -> Result<()> {
+    let tok = Tokenizer::load(Path::new(flags.get("tokenizer").unwrap_or_else(|| usage())))?;
+    let text = std::fs::read_to_string(flags.get("text").unwrap_or_else(|| usage()))?;
+    println!("{}", serde_json::to_string(&tok.encode(&text)?)?);
     Ok(())
 }

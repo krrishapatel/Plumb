@@ -52,7 +52,7 @@ pub struct Tokenizer {
 /// GPT-2's byte-to-character table. Printable bytes map to themselves; the
 /// rest (control characters, space, and a few others) are moved up to
 /// code points 256 and beyond so every byte has a visible character.
-fn bytes_to_unicode() -> [char; 256] {
+pub fn bytes_to_unicode() -> [char; 256] {
     let mut table = ['\0'; 256];
     let mut next = 256u32;
     for b in 0..=255u8 {
@@ -298,7 +298,7 @@ impl StreamDecoder {
 
 /// GPT-2's splitting regex, which Hugging Face's "ByteLevel" step uses when the
 /// file does not bring its own.
-const GPT2_SPLIT: &str = r"'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+";
+pub const GPT2_SPLIT: &str = r"'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+";
 
 /// The chunk regex, and whether digits are cut out one by one before it.
 /// Anything not known here is an error: skipping a step would give ids that are

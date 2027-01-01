@@ -31,6 +31,12 @@ impl Rng {
         Rng(seed)
     }
 
+    /// The whole state, so a training run can save it and carry on later
+    /// with the same sequence (`Rng::new(state)` restores it).
+    pub fn state(&self) -> u64 {
+        self.0
+    }
+
     pub fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
