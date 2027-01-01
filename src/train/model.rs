@@ -78,18 +78,26 @@ pub fn matmul_t(a: &[f32], n: usize, b: &[f32], m: usize, k: usize) -> Vec<f32> 
 }
 
 /// [rows, cols] to [cols, rows].
+///
+/// Each task fills 8 output rows, walking down 8 input columns together, so
+/// every cache line it reads gives 8 useful values and its 8 writes move
+/// forward side by side. (A plain loop that writes one column at a time
+/// jumps `rows * 4` bytes per write; with `rows` a power of two, every
+/// write lands in the same cache set and they evict each other.)
 pub fn transpose(a: &[f32], rows: usize, cols: usize) -> Vec<f32> {
+    assert_eq!(a.len(), rows * cols);
+    const BAND: usize = 8;
     let mut out = vec![0.0f32; a.len()];
-    const BLOCK: usize = 32;
-    for r0 in (0..rows).step_by(BLOCK) {
-        for c0 in (0..cols).step_by(BLOCK) {
-            for r in r0..(r0 + BLOCK).min(rows) {
-                for c in c0..(c0 + BLOCK).min(cols) {
-                    out[c * rows + r] = a[r * cols + c];
-                }
+    out.par_chunks_mut(BAND * rows).enumerate().for_each(|(task, band)| {
+        let c0 = task * BAND;
+        let width = band.len() / rows;
+        for r in 0..rows {
+            let src = &a[r * cols + c0..r * cols + c0 + width];
+            for (j, v) in src.iter().enumerate() {
+                band[j * rows + r] = *v;
             }
         }
-    }
+    });
     out
 }
 
@@ -127,33 +135,38 @@ fn inv_rms(row: &[f32], eps: f32) -> f32 {
 /// The second term is there because r depends on every element of x:
 /// pushing one element up makes the whole row's scale smaller.
 fn rms_norm_backward(dy: &[f32], x: &[f32], w: &[f32], dim: usize, eps: f32, dw: &mut [f32]) -> Vec<f32> {
+    // Blocks of rows in parallel; each block sums its own share of dw.
+    const ROWS: usize = 64;
     let mut dx = vec![0.0f32; x.len()];
-    let rows: Vec<Vec<f32>> = dx
-        .par_chunks_mut(dim)
-        .zip(x.par_chunks(dim))
-        .zip(dy.par_chunks(dim))
+    let wrong = bug("rms_norm_mean");
+    let partial: Vec<Vec<f32>> = dx
+        .par_chunks_mut(ROWS * dim)
+        .zip(x.par_chunks(ROWS * dim))
+        .zip(dy.par_chunks(ROWS * dim))
         .map(|((dx, x), dy)| {
-            let r = inv_rms(x, eps);
-            let mut dw_row = vec![0.0f32; dim];
-            let mut dot = 0.0f64;
-            for i in 0..dim {
-                let xh = x[i] * r;
-                dw_row[i] = dy[i] * xh;
-                dot += (dy[i] * w[i]) as f64 * xh as f64;
+            let mut dw_part = vec![0.0f32; dim];
+            let rows = dx
+                .chunks_exact_mut(dim)
+                .zip(x.chunks_exact(dim))
+                .zip(dy.chunks_exact(dim));
+            for ((dx, x), dy) in rows {
+                let r = inv_rms(x, eps);
+                let mut dot = 0.0f64;
+                for i in 0..dim {
+                    let xh = x[i] * r;
+                    dw_part[i] += dy[i] * xh;
+                    dot += (dy[i] * w[i]) as f64 * xh as f64;
+                }
+                let mean = if wrong { 0.0 } else { (dot / dim as f64) as f32 };
+                for i in 0..dim {
+                    dx[i] = r * (dy[i] * w[i] - x[i] * r * mean);
+                }
             }
-            let mean = if bug("rms_norm_mean") {
-                0.0
-            } else {
-                (dot / dim as f64) as f32
-            };
-            for i in 0..dim {
-                dx[i] = r * (dy[i] * w[i] - x[i] * r * mean);
-            }
-            dw_row
+            dw_part
         })
         .collect();
-    for row in rows {
-        add(dw, &row);
+    for part in partial {
+        dw.iter_mut().zip(&part).for_each(|(a, b)| *a += b);
     }
     dx
 }

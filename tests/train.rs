@@ -70,7 +70,11 @@ fn overfits_one_batch() {
     }
     // A random guess over 512 tokens costs ln(512) = 6.2.
     assert!((losses[0] - 512f32.ln()).abs() < 0.3, "first loss {}", losses[0]);
-    assert!(*losses.last().unwrap() < 0.05, "loss after 150 steps: {:?}", &losses[140..]);
+    assert!(
+        *losses.last().unwrap() < 0.05,
+        "loss after 150 steps: {:?}",
+        &losses[140..]
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -89,7 +93,9 @@ fn resuming_matches_an_unbroken_run() {
     // Carry on to step 4. The saved settings say 2 steps, so raise the target
     // the way a user would: edit state.json.
     let state = split.join("state.json");
-    let raised = std::fs::read_to_string(&state).unwrap().replace("\"steps\": 2", "\"steps\": 4");
+    let raised = std::fs::read_to_string(&state)
+        .unwrap()
+        .replace("\"steps\": 2", "\"steps\": 4");
     std::fs::write(&state, raised).unwrap();
     train::train(&split, small(), &tok, &text, &text).unwrap();
 

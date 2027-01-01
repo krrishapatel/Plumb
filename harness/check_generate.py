@@ -40,6 +40,15 @@ PROMPTS = [
     "List three prime numbers greater than 100.",
     "Translate 'good morning, how are you?' into French and Japanese.",
 ]
+# Openings for a model trained on children's stories (--stories), which has no
+# chat format: the prompt is plain text and the model carries on the story.
+STORY_PROMPTS = [
+    "Once upon a time, there was a little girl named",
+    "Tom and his dog went to the park. They",
+    "The sun was hot, so Lily wanted to",
+    "One day, a big bear found a",
+    "Sam had a red ball. He",
+]
 # A split is "near-tie" if the top two float64 logits differ by less than this.
 NEAR_TIE = 1e-3
 
@@ -51,23 +60,28 @@ def main():
     ap.add_argument("--bin", default=str(ROOT / "target" / "release" / "plumb"))
     ap.add_argument("--weights", default="bf16")
     ap.add_argument("--device", default="cpu")
+    ap.add_argument("--stories", action="store_true", help="plain-text story prompts, no chat template")
     args = ap.parse_args()
 
     folder = model_dir(args.model)
     tok = AutoTokenizer.from_pretrained(folder)
     hf = AutoModelForCausalLM.from_pretrained(folder, dtype=torch.float32, attn_implementation="eager").eval()
     hf64 = None
-    stop = tok.convert_tokens_to_ids(["<|im_end|>", "<|endoftext|>"])
+    stop = [i for i in tok.convert_tokens_to_ids(["<|im_end|>", "<|endoftext|>"]) if i is not None]
+    prompts = STORY_PROMPTS if args.stories else PROMPTS
 
     failed = False
-    for penalty, prompt in [(p, q) for p in (1.0, 1.1) for q in PROMPTS]:
+    for penalty, prompt in [(p, q) for p in (1.0, 1.1) for q in prompts]:
         cmd = [args.bin, "generate", "--model", str(folder), "--prompt", prompt, "--temperature", "0",
                "--max-tokens", str(args.max_tokens), "--weights", args.weights, "--json",
-               "--repetition-penalty", str(penalty), "--device", args.device]
+               "--repetition-penalty", str(penalty), "--device", args.device] + (["--raw"] if args.stories else [])
         ours = json.loads(subprocess.run(cmd, check=True, capture_output=True, text=True).stdout)
 
-        msgs = [{"role": "user", "content": prompt}]
-        want_prompt = tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=True, return_dict=True)["input_ids"]
+        if args.stories:
+            want_prompt = tok(prompt)["input_ids"]
+        else:
+            msgs = [{"role": "user", "content": prompt}]
+            want_prompt = tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=True, return_dict=True)["input_ids"]
         if ours["prompt_ids"] != list(want_prompt):
             print(f"FAIL prompt ids differ for {prompt!r}")
             failed = True
@@ -76,7 +90,7 @@ def main():
         with torch.no_grad():
             out = hf.generate(torch.tensor([want_prompt]), max_new_tokens=args.max_tokens, do_sample=False,
                               repetition_penalty=penalty, top_k=None, top_p=None, temperature=None,
-                              eos_token_id=stop, pad_token_id=stop[1])
+                              eos_token_id=stop, pad_token_id=stop[-1])
         theirs = out[0, len(want_prompt):].tolist()
         mine = ours["generated_ids"]
 

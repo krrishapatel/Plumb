@@ -140,6 +140,16 @@ pub fn init_model(out: &Path, tokenizer: &Path, s: &Settings) -> Result<Net> {
     if tokenizer != out.join("tokenizer.json") {
         std::fs::copy(tokenizer, out.join("tokenizer.json"))?;
     }
+    // So Hugging Face's AutoTokenizer can open the folder too.
+    let tok_config = serde_json::json!({
+        "tokenizer_class": "PreTrainedTokenizerFast",
+        "eos_token": bpe::END_OF_TEXT,
+        "model_max_length": s.seq,
+    });
+    std::fs::write(
+        out.join("tokenizer_config.json"),
+        serde_json::to_string_pretty(&tok_config)?,
+    )?;
     checkpoint::save_model(
         out,
         &params,
