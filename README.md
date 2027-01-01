@@ -6,7 +6,7 @@
 
 An LLM inference engine written from scratch in Rust, checked against PyTorch at every layer.
 
-It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) and [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) (a Llama-style model) on the CPU or on an Apple GPU with Metal, from the command line or as a server that answers many people at once. No ML framework is used: the tokenizer, sampling, KV cache, batching, int8/int4 quantization, HTTP server, and every kernel are in `src/`, in about 5,700 lines of Rust and Metal counting comments and unit tests.
+It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) and [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) (a Llama-style model) on the CPU or on an Apple GPU with Metal, from the command line or as a server that answers many people at once. No ML framework is used: the tokenizer, sampling, KV cache, batching, int8/int4 quantization, HTTP server, and every kernel are in `src/`, in about 5,800 lines of Rust and Metal counting comments and unit tests. It can also train a small Llama-style model from scratch on the CPU (`src/train/`, another 1,900 lines), with every gradient checked against PyTorch.
 
 The name comes from a plumb line, the weighted string builders use to check that a wall is truly vertical. The main idea of this project is checking: every one of the 219 intermediate tensors in a Qwen forward pass is compared against PyTorch, with a tolerance that is measured instead of guessed.
 
@@ -15,7 +15,7 @@ $ plumb generate --model <dir> --device metal --temperature 0 --prompt "What is 
 The capital of Australia is Canberra.
 ```
 
-**Status:** all seven milestones are done. See the [roadmap](#roadmap) for what each one covers and [results](#results) for the numbers.
+**Status:** all eight milestones are done. See the [roadmap](#roadmap) for what each one covers and [results](#results) for the numbers.
 
 ## Why "it gives the right answer" is not enough
 
@@ -135,7 +135,19 @@ cargo run --release -- eval --model $M --tokens-file data/wikitext2.txt --weight
 
 # server speed as more people use it
 .venv/bin/python harness/bench_serve.py
+
+# train a tiny story model (needs the TinyStoriesV2 text files in data/)
+cargo run --release -- tokenizer-train --text data/TinyStoriesV2-GPT4-train.txt --vocab 4096 --out data/tokenizer.json --max-bytes 20000000
+cargo run --release -- train --out data/run --tokenizer data/tokenizer.json \
+    --train data/TinyStoriesV2-GPT4-train.txt --train-bytes 200000000 --val data/TinyStoriesV2-GPT4-valid.txt \
+    --hidden 192 --layers 6 --heads 6 --kv-heads 2 --inter 512 --steps 4000 --warmup 150 --lr 2e-3 --min-lr 2e-4
+cargo run --release -- generate --model data/run --prompt "Once upon a time, there was a little girl named"
+
+# check every gradient against PyTorch, then plant six bugs and check each is caught
+.venv/bin/python harness/check_grads.py --plant
 ```
+
+`train` saves a checkpoint every 250 steps and picks up from the last one if it is run again with the same `--out`.
 
 Sampling defaults follow Qwen's `generation_config.json`: temperature 0.7, top-k 20, top-p 0.8, repetition penalty 1.1. `--temperature 0` is greedy.
 
@@ -157,10 +169,17 @@ src/generate.rs      chat template and the generation loop
 src/batch.rs         many conversations sharing each pass
 src/serve.rs         the HTTP server
 src/npy.rs           reads and writes .npy files for the harness
-src/main.rs          command line: generate, serve, forward, perplexity, eval
+src/main.rs          command line: generate, serve, forward, perplexity, eval, and the training commands
+src/train/model.rs   training forward and backward pass for every layer
+src/train/optim.rs   AdamW, gradient clipping, learning rate schedule
+src/train/bpe.rs     learns a byte-level BPE tokenizer
+src/train/data.rs    tokenizes the text once, then samples random windows
+src/train/checkpoint.rs   saves weights, config and optimizer state for resuming
 tests/               end to end on the real weights: logits, tokenizer, KV cache, batching, server, GPU vs CPU
 harness/compare.py   layer-by-layer comparison against PyTorch float64
 harness/check_generate.py   greedy generation vs Hugging Face
+harness/check_grads.py   every gradient and AdamW step vs PyTorch float64
+harness/plot_training.py   loss curve from a training log
 harness/bench.py     speed and memory vs PyTorch and MLX
 harness/bench_serve.py   server speed by number of users
 harness/mlx_eval.py  MLX perplexity and speed on the same model
@@ -184,6 +203,8 @@ docs/walkthrough.md  every piece explained in plain words
 **6. A server with continuous batching.** Done. Conversations of different lengths share each GPU pass, and they join and leave between passes. [Results](#serving-many-people-at-once) are below.
 
 **7. A second model family.** Done. SmolLM2 is a Llama-style model: no biases on its projections, 30 layers, 9 heads sharing 3 key/value heads, and a tokenizer that splits text another way. It passes the same harness.
+
+**8. Training a tiny model from scratch.** Done. Backward passes for every layer, cross-entropy, AdamW, a warmup and cosine learning rate schedule, a BPE tokenizer trainer and resumable checkpoints, all in Rust. A 3.15M-parameter model trained on TinyStories runs in plumb like any other model. [Results](#training-a-tiny-model) are below.
 
 ## Results
 
@@ -357,7 +378,39 @@ The differences come from where each engine rounds:
 - **On Metal, the jump is at 17 tokens.** For a batch of more than 16 tokens, llama.cpp's Metal matrix multiply loads both the weights and the activations as f16 before multiplying, even for an f32 model. Its error goes from 9e-4 at 16 tokens to 1e-2 at 17 and stays there. plumb's tiled Metal kernel uses f32 matrix tiles, so its error stays near PyTorch's at every length. The same f16 step is behind llama.cpp issue [#33854](https://github.com/ggml-org/llama.cpp/issues/33854), where activations above f16's maximum of 65504 turn into inf and the model outputs garbage.
 - **Tokenizer.** Qwen's tokenizer normalizes text to Unicode NFC first. llama.cpp's BPE tokenizer skips that step ([#30747](https://github.com/ggml-org/llama.cpp/issues/30747)), so text with separate accent marks tokenizes differently: decomposed Korean (as macOS often stores file names) becomes 8 tokens instead of 3. On 4,040 fuzzed strings, 537 differed from Hugging Face, all from this one cause. plumb applies NFC and matches Hugging Face on all of its tokenizer tests.
 
+### Training a tiny model
+
+**Gradients.** `harness/check_grads.py` runs one forward and backward pass on a small model (2 layers, vocabulary 400) in plumb and in PyTorch float64, and compares the loss, 45 gradients (every weight, and the intermediate tensors at each projection, norm and MLP step) and the weight updates of five AdamW steps. Each uses the same rule as the inference harness: plumb's error must be at most 4 times PyTorch float32's. All 66 checks pass. The gradient table is in [reports/grads.md](reports/grads.md). With `--plant`, it breaks the backward pass in six ways (RMSNorm, SiLU, softmax, RoPE direction, summing key/value heads, the tied output layer), and each is caught at the first gradient it touches.
+
+**The run.** A Llama-style model with 6 layers, hidden size 192, 6 query heads sharing 2 key/value heads, tied embeddings and a 4,096-token BPE vocabulary: 3,148,224 parameters. It trained for 4,000 steps of 16 windows of 256 tokens (16.4M tokens) from the first 200 MB of TinyStoriesV2, on the M4's CPU. That took 3.9 hours while other work was using the machine. The median speed was 3,190 tokens per second, and up to 7,250 when the machine was quiet. Validation loss is on 65,536 tokens of the TinyStoriesV2 validation file.
+
+![Training and validation loss](docs/training-loss.png)
+
+| step | tokens | validation loss |
+|---|---|---|
+| 0 | 0 | 8.37 |
+| 500 | 2.0M | 2.83 |
+| 1,000 | 4.1M | 2.52 |
+| 2,000 | 8.2M | 2.20 |
+| 3,000 | 12.3M | 2.03 |
+| 4,000 | 16.4M | 1.96 |
+
+**Plumb vs PyTorch on the trained weights.** On a story prompt, all 57 layer checkpoints pass the CPU harness ([report](reports/layers-cpu-tinystories.md)), and with f32 weights, greedy generation matches Hugging Face token for token on 5 story prompts at two repetition penalties, 64 tokens each. The Metal backend does not run this model yet: its attention kernel assumes a head size of 64, and this model's is 32.
+
+**Samples.** Unedited output from `plumb generate --model data/run --seed 1 --max-tokens 150` with the default sampling settings and bf16 weights. The first one hits the 150-token limit mid-sentence.
+
+> **Once upon a time, there was a little girl named** Lily. She loved to eat tasty food. One day, she found a big bowl of cheese on the table. It was very yummy.
+> Lily wanted to eat the cheese, but she didn't know how to eat it. She thought that if she ate the cheese, she would not be able to eat it. So, she went to find a friend, a little bird named Tim.
+> Tim saw Lily looking at the cheese and said, "Hi, I am Tim. Can you help me?" Lily smiled and said, "Yes, I can help you." They walked together, and Tim got some cheese for Lily. Lily was so happy! She thanked Tim and they both enjoyed the tasty cheese together. From that day on, Lily
+
+> **One day, a little bird** was in the park. The bird saw a big tree and wanted to climb it.
+> The bird said, "I will help you." The bird was happy and said, "Yes, I will help you." So, the bird flew up high in the sky and started to climb. It went up and down, and then he could see the bird's friends.
+> As the bird flew, it saw a little girl who was sad. She asked, "Why are you sad?" The little girl said, "I want to go home. I can't climb trees." The little girl smiled and said, "I will help you." They both climbed the tree together and had a fun day at the park.
+
+The grammar is mostly right and the stories have a shape, but the model loses track of who is talking and why.
+
 ## Supported
 
 - Qwen2.5-0.5B-Instruct and SmolLM2-135M-Instruct, in bf16, int8 and int4, on CPU and Metal.
+- Models trained with `plumb train`, on the CPU. Prompts go in as plain text when the tokenizer has no chat template.
 - `generate` runs one conversation. `serve` runs up to `--slots` of them together, each with room for `--ctx` tokens, on 127.0.0.1 with the OpenAI chat format.
