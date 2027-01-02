@@ -456,12 +456,15 @@ kernel void add_in_place(device float* x [[buffer(0)]], device const float* y [[
 // The wide copies and padded rows follow MLX's "steel" GEMM kernels
 // (mlx/backend/metal/kernels/steel/gemm, MIT license, Copyright 2023 Apple
 // Inc.). An earlier version copied one value per thread with an index
-// division for each, and ran at about half the speed
-// (examples/bench_metal_matmul). MLX's 64x64 tiles with 32x32 per
-// simdgroup were much slower here, because this kernel keeps float32
-// values where MLX keeps 16-bit ones, and 64x64 tiles split eight ways were
-// no faster than 32x32. Starting the next step's reads before the matrix
-// multiplies did not help either.
+// division for each, and took 1.8 to 2.8 times as long on Qwen2.5-0.5B's
+// shapes in a 512-token pass (README, "Faster prompt reading on Metal").
+//
+// Bigger 64x64 tiles with 32x32 per simdgroup were slower here, probably
+// because float32 values and sums need more registers per thread than the
+// GPU has; 64x64 tiles split eight ways were no faster than 32x32. Starting
+// the next step's reads before the matrix multiplies did not help either.
+//
+// k must be a multiple of 32; matmul_at uses matmul_ otherwise.
 // ---------------------------------------------------------------------------
 
 #include <metal_simdgroup_matrix>
@@ -936,11 +939,18 @@ kernel void attention_prefill ATTN_PREFILL_SIGNATURE {
 
         // 3. Online softmax. Four neighboring threads share a token and
         // take 8 keys each, so the row max and sum need two shuffles.
+        // A row past the last token read unused q values, which could be
+        // anything. Give it key 0 alone instead, so that nothing it holds can
+        // reach the real rows through the diagonal multiplies below.
+        bool real = s0 + row < n;
         float sv[8];
         float bmax = -INFINITY;
         for (uint e = 0; e < 8; e++) {
             uint key = c0 + col0 + e;
-            sv[e] = key <= qpos ? sc[row * FA_SLD + col0 + e] * d.scale : -INFINITY;
+            if (real)
+                sv[e] = key <= qpos ? sc[row * FA_SLD + col0 + e] * d.scale : -INFINITY;
+            else
+                sv[e] = key == 0 ? 0.0f : -INFINITY;
             bmax = max(bmax, sv[e]);
         }
         bmax = max(bmax, simd_shuffle_xor(bmax, 1));

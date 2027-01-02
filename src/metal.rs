@@ -201,6 +201,17 @@ impl MetalEngine {
                 format!("the Metal attention kernels support head_dim 32, 64, 96 or 128, not {head_dim}").into(),
             );
         }
+        // The matmul kernels read 4 to 16 values of a row at a time and do not
+        // check the end of the row (int4 already needs groups of 32; the tiled
+        // kernel needs 32 too, and matmul_at falls back when a row is shorter).
+        for (what, width) in [
+            ("hidden_size", cfg.hidden_size),
+            ("intermediate_size", cfg.intermediate_size),
+        ] {
+            if !width.is_multiple_of(16) {
+                return Err(format!("the Metal kernels need {what} to be a multiple of 16, not {width}").into());
+            }
+        }
         let device = Device::system_default().ok_or("no Metal device")?;
         let options = CompileOptions::new();
         // Keep IEEE float behavior so results are comparable with the CPU.
@@ -635,7 +646,8 @@ impl<'a> Recorder<'a> {
     }
 
     fn matmul_at(&mut self, w: &GpuWeight, x: &Buffer, x_offset: u64, y: &Buffer, bias: Option<&Buffer>, n: usize) {
-        let tiled = n >= TILED_MIN_TOKENS;
+        // The tiled kernel steps along rows 32 values at a time.
+        let tiled = n >= TILED_MIN_TOKENS && w.cols.is_multiple_of(TILE as usize);
         // 5..=8 tokens (longer speculative checks): matrix-vector kernels that read
         // each weight once for all tokens. For 2..=4 tokens the small-batch
         // matmul_ kernels measured faster (examples/bench_verify, min of 60 runs:

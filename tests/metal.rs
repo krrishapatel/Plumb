@@ -155,6 +155,55 @@ fn gpu_multi_token_pass_matches_single_steps() {
     }
 }
 
+/// Matrix widths that are not multiples of 32. An MLP 80 wide must give the
+/// CPU's answer on every matmul path: 3 tokens (matmul_), 6 (matvecn_), 12
+/// (matmul_) and 40 (matmul_ again, since the tiled kernel needs 32). One 100
+/// wide must be refused, since the kernels read rows 16 values at a time.
+#[test]
+fn gpu_handles_widths_that_are_not_multiples_of_32() {
+    use plumb::train::{self, Settings};
+    if !have_metal() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("plumb-metal-odd-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = std::fs::read_to_string("tests/fixtures/stories.txt").unwrap();
+    let bpe = train::bpe::train(&train::bpe::count_chunks(&text).unwrap(), 300);
+    let tok = dir.join("tokenizer.json");
+    std::fs::write(&tok, train::bpe::tokenizer_json(&bpe).to_string()).unwrap();
+    for inter in [80, 100] {
+        let out = dir.join(format!("m{inter}"));
+        let s = Settings {
+            hidden: 128,
+            layers: 2,
+            heads: 4,
+            kv_heads: 2,
+            inter,
+            ..Settings::default()
+        };
+        train::init_model(&out, &tok, &s).unwrap();
+        for format in [Format::F32, Format::Bf16, Format::Q8] {
+            let model = Model::load(&out, format).unwrap();
+            if inter == 100 {
+                let err = MetalEngine::new(&model, 64)
+                    .err()
+                    .expect("a 100-wide MLP must be refused");
+                assert!(err.to_string().contains("intermediate_size"), "{err}");
+                continue;
+            }
+            for n in [3usize, 6, 12, 40] {
+                let tokens: Vec<u32> = (0..n as u32).map(|i| (i * 37 + 11) % 300).collect();
+                let cpu = model.forward(&tokens, &mut |_, _, _| {}).unwrap();
+                let gpu = MetalEngine::new(&model, 64).unwrap().forward_all(&tokens).unwrap();
+                let d = max_rel_diff(&cpu, &gpu);
+                assert!(d < 1e-4, "{format:?}, {n} tokens: GPU logits differ from CPU by {d}");
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A prompt read in two passes (as `plumb serve` does, 128 tokens at a time)
 /// must give the same logits as one pass. The second pass starts partway
 /// into the cache and ends partway through a block of queries, so the
