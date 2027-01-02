@@ -222,6 +222,8 @@ impl MetalEngine {
             "matmul_tiled_q4",
             "embed_f32",
             "embed_bf16",
+            "embed_q8",
+            "embed_q4",
             "rms_norm",
             "rope",
             "copy_rows",
@@ -263,9 +265,6 @@ impl MetalEngine {
             })
             .collect();
         let embed = upload(&device, &model.embed);
-        if !matches!(embed.format, Format::F32 | Format::Bf16) {
-            return Err("embedding must be f32 or bf16".into());
-        }
         Ok(MetalEngine {
             embed,
             lm_head: model.lm_head.as_ref().map(|w| upload(&device, w)),
@@ -699,15 +698,17 @@ impl<'a> Recorder<'a> {
 
     fn embed(&mut self, table: &GpuWeight, tokens: &Buffer, x: &Buffer, n: usize, dim: usize) {
         self.op(|| "embed".into());
-        self.pipe(if table.format == Format::F32 {
-            "embed_f32"
-        } else {
-            "embed_bf16"
+        self.pipe(match table.format {
+            Format::F32 => "embed_f32",
+            Format::Bf16 => "embed_bf16",
+            Format::Q8 => "embed_q8",
+            Format::Q4 => "embed_q4",
         });
         self.enc.set_buffer(0, Some(&table.data), 0);
         self.enc.set_buffer(1, Some(tokens), 0);
         self.enc.set_buffer(2, Some(x), 0);
         self.bytes(3, &(dim as u32));
+        self.enc.set_buffer(4, Some(table.scales.as_ref().unwrap_or(x)), 0);
         self.enc
             .dispatch_threads(MTLSize::new(dim as u64, n as u64, 1), MTLSize::new(256, 1, 1));
     }

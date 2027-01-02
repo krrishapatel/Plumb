@@ -49,6 +49,26 @@ fn gpu_matches_cpu_for_every_format() {
     }
 }
 
+/// With --quantize-embedding the embedding lookup and the output layer read
+/// int8 or int4 rows on the GPU too.
+#[test]
+fn gpu_matches_cpu_with_quantized_embedding() {
+    if !have_metal() {
+        return;
+    }
+    for dir in common::models() {
+        let tokens: Vec<u32> = common::sentence(&dir).iter().cycle().take(40).copied().collect();
+        for format in [Format::Q8, Format::Q4] {
+            let model = Model::load_with(&dir, format, true).unwrap();
+            assert_eq!(model.embed.format(), format);
+            let cpu = model.forward(&tokens, &mut |_, _, _| {}).unwrap();
+            let gpu = MetalEngine::new(&model, 64).unwrap().forward_all(&tokens).unwrap();
+            let diff = max_rel_diff(&cpu, &gpu);
+            assert!(diff < 1e-4, "{format:?}: GPU logits differ from CPU by {diff}");
+        }
+    }
+}
+
 #[test]
 fn gpu_cached_decoding_matches_full_recompute() {
     if !have_metal() {

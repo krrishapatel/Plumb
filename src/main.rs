@@ -10,6 +10,8 @@
 //!         --repetition-penalty R  default 1.1 (1 = off)
 //!         --seed S            default 0
 //!         --weights FMT       f32, bf16 (default), q8, q4
+//!         --quantize-embedding  store the embedding (the output layer) in FMT too;
+//!                             otherwise it stays bf16
 //!         --no-cache          recompute everything each step (CPU only, for benchmarks)
 //!         --device D          cpu (default) or metal
 //!         --json              print ids and timings as JSON instead of text
@@ -52,7 +54,7 @@
 //!   plumb perplexity --model <dir> --tokens-file ids.txt [--window N] [--weights FMT]
 //!       Perplexity over a token file (whitespace-separated ids).
 //!
-//!   plumb eval --model <dir> --tokens-file ids.txt --weights FMT [--window N] [--device D]
+//!   plumb eval --model <dir> --tokens-file ids.txt --weights FMT [--window N] [--device D] [--quantize-embedding]
 //!       How much accuracy a weight format loses. Runs an f32 copy of the
 //!       model and a FMT copy on the same text, and compares their
 //!       next-token distributions at every position.
@@ -114,7 +116,7 @@ fn load_model(flags: &HashMap<String, String>) -> Result<(PathBuf, Model)> {
     let dir = PathBuf::from(flags.get("model").unwrap_or_else(|| usage()));
     let format = Format::parse(flags.get("weights").map_or("bf16", String::as_str)).unwrap_or_else(|| usage());
     let t0 = Instant::now();
-    let model = Model::load(&dir, format)?;
+    let model = Model::load_with(&dir, format, flags.contains_key("quantize-embedding"))?;
     eprintln!(
         "loaded {} layers as {format:?} in {:.2?} ({:.0} MB of weights)",
         model.cfg.num_hidden_layers,
@@ -127,7 +129,7 @@ fn load_model(flags: &HashMap<String, String>) -> Result<(PathBuf, Model)> {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first() else { usage() };
-    let flags = parse_flags(&args[1..], &["raw", "no-cache", "json"]);
+    let flags = parse_flags(&args[1..], &["raw", "no-cache", "json", "quantize-embedding"]);
     match cmd.as_str() {
         "generate" => cmd_generate(&flags),
         "forward" => cmd_forward(&flags),
@@ -415,7 +417,7 @@ fn cmd_eval(flags: &HashMap<String, String>) -> Result<()> {
     )?)?;
     let window: usize = get(flags, "window", 512);
     let reference = Model::load(&dir, Format::F32)?;
-    let model = Model::load(&dir, format)?;
+    let model = Model::load_with(&dir, format, flags.contains_key("quantize-embedding"))?;
     let vocab = model.cfg.vocab_size;
     let weight_mb = model.weight_bytes() as f64 / 1e6;
 

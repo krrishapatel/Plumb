@@ -103,14 +103,21 @@ impl Model {
     /// the output layer, and every logit depends on it, so it is the last
     /// place to save bytes (llama.cpp makes the same choice by default).
     pub fn load(dir: &Path, format: Format) -> Result<Self> {
+        Self::load_with(dir, format, false)
+    }
+
+    /// The same, but with `quantize_embedding` the embedding table (and a
+    /// separate output layer, if the model has one) is stored in `format`
+    /// too, as MLX and llama.cpp do by default for int4.
+    pub fn load_with(dir: &Path, format: Format, quantize_embedding: bool) -> Result<Self> {
         let cfg = Config::load(&dir.join("config.json"))?;
         let st = SafeTensors::open(&dir.join("model.safetensors"))?;
 
         let h = cfg.hidden_size;
         let kv = cfg.num_key_value_heads * cfg.head_dim();
         let inter = cfg.intermediate_size;
-        let embed_format = if format == Format::F32 {
-            Format::F32
+        let embed_format = if format == Format::F32 || quantize_embedding {
+            format
         } else {
             Format::Bf16
         };

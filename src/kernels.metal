@@ -147,6 +147,21 @@ kernel void embed_bf16(device const ushort* table [[buffer(0)]], device const ui
     x[gid.y * dim + gid.x] = bf16_to_float(table[tokens[gid.y] * dim + gid.x]);
 }
 
+kernel void embed_q8(device const char* table [[buffer(0)]], device const uint* tokens [[buffer(1)]],
+                     device float* x [[buffer(2)]], constant uint& dim [[buffer(3)]],
+                     device const float* scales [[buffer(4)]], uint2 gid [[thread_position_in_grid]]) {
+    uint row = tokens[gid.y];
+    x[gid.y * dim + gid.x] = float(table[row * dim + gid.x]) * scales[row];
+}
+
+kernel void embed_q4(device const uchar* table [[buffer(0)]], device const uint* tokens [[buffer(1)]],
+                     device float* x [[buffer(2)]], constant uint& dim [[buffer(3)]],
+                     device const float* scales [[buffer(4)]], uint2 gid [[thread_position_in_grid]]) {
+    uint i = tokens[gid.y] * dim + gid.x, p = i % Q4_GROUP;
+    uchar b = table[(i / Q4_GROUP) * (Q4_GROUP / 2) + p % 16];
+    x[gid.y * dim + gid.x] = (float(p < 16 ? (b & 15) : (b >> 4)) - 8.0f) * scales[i / Q4_GROUP];
+}
+
 kernel void embed_f32(device const float* table [[buffer(0)]], device const uint* tokens [[buffer(1)]],
                       device float* x [[buffer(2)]], constant uint& dim [[buffer(3)]],
                       uint2 gid [[thread_position_in_grid]]) {
