@@ -417,29 +417,44 @@ fn cmd_eval(flags: &HashMap<String, String>) -> Result<()> {
         flags.get("tokens-file").unwrap_or_else(|| usage()),
     )?)?;
     let window: usize = get(flags, "window", 512);
-    let reference = Model::load(&dir, Format::F32)?;
-    let model = Model::load_with(&dir, format, flags.contains_key("quantize-embedding"))?;
-    let vocab = model.cfg.vocab_size;
-    let weight_mb = model.weight_bytes() as f64 / 1e6;
+    let quantize_embedding = flags.contains_key("quantize-embedding");
+    let load = || Model::load_with(&dir, format, quantize_embedding);
 
     // Both models as "tokens in, all logits out", on the chosen device.
     type Run<'a> = Box<dyn FnMut(&[u32]) -> Result<Vec<f32>> + 'a>;
-    let (mut run_ref, mut run): (Run, Run) = match flags.get("device").map_or("cpu", String::as_str) {
-        "cpu" => (
-            Box::new(|t: &[u32]| reference.forward(t, &mut |_, _, _| {})),
-            Box::new(|t: &[u32]| model.forward(t, &mut |_, _, _| {})),
-        ),
-        #[cfg(target_os = "macos")]
-        "metal" => {
-            let mut a = plumb::metal::MetalEngine::new(&reference, window)?;
-            let mut b = plumb::metal::MetalEngine::new(&model, window)?;
-            (
-                Box::new(move |t: &[u32]| a.forward_all(t)),
-                Box::new(move |t: &[u32]| b.forward_all(t)),
-            )
-        }
-        other => return Err(format!("unknown device {other}").into()),
-    };
+    let (reference, model);
+    let (vocab, weight_mb, mut run_ref, mut run): (usize, f64, Run, Run) =
+        match flags.get("device").map_or("cpu", String::as_str) {
+            "cpu" => {
+                reference = Model::load(&dir, Format::F32)?;
+                model = load()?;
+                (
+                    model.cfg.vocab_size,
+                    model.weight_bytes() as f64 / 1e6,
+                    Box::new(|t: &[u32]| reference.forward(t, &mut |_, _, _| {})),
+                    Box::new(|t: &[u32]| model.forward(t, &mut |_, _, _| {})),
+                )
+            }
+            #[cfg(target_os = "macos")]
+            "metal" => {
+                // The engines keep their own copies of the weights, so each
+                // CPU copy is dropped once uploaded, before the next loads.
+                let m = Model::load(&dir, Format::F32)?;
+                let mut a = plumb::metal::MetalEngine::new(&m, window)?;
+                drop(m);
+                let m = load()?;
+                let (vocab, mb) = (m.cfg.vocab_size, m.weight_bytes() as f64 / 1e6);
+                let mut b = plumb::metal::MetalEngine::new(&m, window)?;
+                drop(m);
+                (
+                    vocab,
+                    mb,
+                    Box::new(move |t: &[u32]| a.forward_all(t)),
+                    Box::new(move |t: &[u32]| b.forward_all(t)),
+                )
+            }
+            other => return Err(format!("unknown device {other}").into()),
+        };
 
     // Per-window sums, so the spread between windows gives an error range.
     // Tokens inside a window share context and are not independent; windows
