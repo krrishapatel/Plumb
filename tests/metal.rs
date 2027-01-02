@@ -39,9 +39,10 @@ fn gpu_matches_cpu_for_every_format() {
             let diff = max_rel_diff(&cpu, &gpu);
             assert!(diff < 1e-4, "{format:?}: GPU logits differ from CPU by {diff}");
 
-            let long: Vec<u32> = tokens.iter().cycle().take(40).copied().collect();
+            // 100 tokens: three full 32-token tiles and a partial one.
+            let long: Vec<u32> = tokens.iter().cycle().take(100).copied().collect();
             let cpu = model.forward(&long, &mut |_, _, _| {}).unwrap();
-            let gpu = MetalEngine::new(&model, 64).unwrap().forward_all(&long).unwrap();
+            let gpu = MetalEngine::new(&model, 128).unwrap().forward_all(&long).unwrap();
             let diff = max_rel_diff(&cpu, &gpu);
             assert!(diff < 1e-4, "{format:?} tiled: GPU logits differ from CPU by {diff}");
         }

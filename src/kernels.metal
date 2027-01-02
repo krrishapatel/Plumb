@@ -424,35 +424,75 @@ kernel void add_in_place(device float* x [[buffer(0)]], device const float* y [[
 //
 //   1. Splits the output into 32x32 tiles (32 tokens x 32 output rows).
 //      One threadgroup (4 simdgroups, 128 threads) computes one tile.
-//   2. Walks along k in steps of 32. Each step, the 128 threads copy a
-//      32x32 block of x and a 32x32 block of W (widened to float from
-//      whatever format it is stored in) into threadgroup memory, which
-//      is fast on-chip storage shared by the group.
+//   2. Walks along k in steps of 32. Each step, every thread copies 8
+//      neighboring values of x and 8 of W (widened to float from whatever
+//      format W is stored in) into threadgroup memory, which is fast
+//      on-chip storage shared by the group. The copies are wide vector
+//      reads, and each row in threadgroup memory is padded by 4 floats so
+//      that the simdgroups reading it do not all hit the same memory bank.
 //   3. Each simdgroup computes a 16x16 quarter of the tile as 2x2 blocks of
 //      8x8, using simdgroup_multiply_accumulate: one instruction that
 //      multiplies two 8x8 matrices across the 32 threads (Apple's version
 //      of tensor cores).
 //
-// Each weight is now read from memory once per 32 tokens instead of once
-// per 8, and every value brought on chip is reused 32 times.
+// Each weight is read from memory once per 32 tokens instead of once per 8,
+// and every value brought on chip is reused 32 times.
+//
+// The wide copies and padded rows follow MLX's "steel" GEMM kernels
+// (mlx/backend/metal/kernels/steel/gemm, MIT license, Copyright 2023 Apple
+// Inc.). An earlier version copied one value per thread with an index
+// division for each, and ran at about half the speed
+// (examples/bench_metal_matmul). MLX's 64x64 tiles with 32x32 per
+// simdgroup were much slower here, because this kernel keeps float32
+// values where MLX keeps 16-bit ones, and 64x64 tiles split eight ways were
+// no faster than 32x32. Starting the next step's reads before the matrix
+// multiplies did not help either.
 // ---------------------------------------------------------------------------
 
 #include <metal_simdgroup_matrix>
 
 constant constexpr uint BM = 32;  // tokens per tile
 constant constexpr uint BN = 32;  // output rows per tile
-constant constexpr uint BK = 32;  // k per step (also the int4 group size)
+constant constexpr uint BK = 32;  // k per step
+constant constexpr uint PAD = 4;  // floats of padding per threadgroup row
+constant constexpr uint LD = BK + PAD;
 
+// Eight neighboring weights of one row, W[row, k..k+8), as floats. k is a
+// multiple of 8 and K a multiple of 32 (the int4 group size).
 template <int FMT>
-inline float load_weight(device const uchar* W, device const float* scales, uint row, uint k, uint K) {
+inline void load_weights8(device const uchar* W, device const float* scales, uint row, uint k, uint K,
+                          thread float4& lo, thread float4& hi) {
     uint i = row * K + k;
-    if (FMT == 0) return ((device const float*)W)[i];
-    if (FMT == 1) return bf16_to_float(((device const ushort*)W)[i]);
-    if (FMT == 2) return float(((device const char*)W)[i]) * scales[row];
-    uint p = i % Q4_GROUP;  // position inside the group
-    uchar b = W[(i / Q4_GROUP) * (Q4_GROUP / 2) + p % 16];
-    float q = float(p < 16 ? (b & 15) : (b >> 4)) - 8.0f;
-    return q * scales[i / Q4_GROUP];
+    if (FMT == 0) {
+        device const float4* p = (device const float4*)((device const float*)W + i);
+        lo = p[0];
+        hi = p[1];
+    } else if (FMT == 1) {
+        ushort4 a = ((device const ushort4*)((device const ushort*)W + i))[0];
+        ushort4 b = ((device const ushort4*)((device const ushort*)W + i))[1];
+        lo = as_type<float4>(uint4(a) << 16);
+        hi = as_type<float4>(uint4(b) << 16);
+    } else if (FMT == 2) {
+        char4 a = ((device const char4*)((device const char*)W + i))[0];
+        char4 b = ((device const char4*)((device const char*)W + i))[1];
+        float s = scales[row];
+        lo = float4(a) * s;
+        hi = float4(b) * s;
+    } else {
+        // A group of 32 is 16 bytes: byte j holds element j in its low
+        // nibble and element j + 16 in its high nibble.
+        uint p = i % Q4_GROUP;
+        device const uchar* g = W + (i / Q4_GROUP) * (Q4_GROUP / 2) + p % 16;
+        uchar4 a = ((device const uchar4*)g)[0];
+        uchar4 b = ((device const uchar4*)g)[1];
+        if (p >= 16) {
+            a >>= 4;
+            b >>= 4;
+        }
+        float s = scales[i / Q4_GROUP];
+        lo = (float4(a & 15) - 8.0f) * s;
+        hi = (float4(b & 15) - 8.0f) * s;
+    }
 }
 
 template <int FMT>
@@ -461,42 +501,69 @@ kernel void matmul_tiled(device const uchar* W [[buffer(0)]], device const float
                          constant MatDims& d [[buffer(4)]], device const float* scales [[buffer(5)]],
                          uint2 tg [[threadgroup_position_in_grid]], uint tid [[thread_index_in_threadgroup]],
                          uint sg [[simdgroup_index_in_threadgroup]]) {
-    threadgroup float xs[BM * BK];
-    threadgroup float ws[BN * BK];
-    threadgroup float cs[BM * BN];
+    threadgroup float smem[BM * LD + BN * LD];
+    threadgroup float* xs = smem;
+    threadgroup float* ws = smem + BM * LD;
     uint r0 = tg.x * BN, t0 = tg.y * BM;
     uint sm = sg / 2, sn = sg % 2;  // which 16x16 quarter this simdgroup owns
+
+    // What this thread copies each step: row `lr` of the x and W tiles,
+    // columns lk..lk+8.
+    uint lr = tid / 4, lk = (tid % 4) * 8;
+    bool t_ok = t0 + lr < d.n, r_ok = r0 + lr < d.m;
+    device const float* xrow = x + (t0 + lr) * d.k + lk;
 
     simdgroup_float8x8 c[2][2];
     for (uint i = 0; i < 2; i++)
         for (uint j = 0; j < 2; j++) c[i][j] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
 
     for (uint k0 = 0; k0 < d.k; k0 += BK) {
-        for (uint idx = tid; idx < BM * BK; idx += 128) {
-            uint a = idx / BK, kk = idx % BK;
-            uint t = t0 + a, r = r0 + a;
-            xs[idx] = t < d.n ? x[t * d.k + k0 + kk] : 0.0f;
-            ws[idx] = r < d.m ? load_weight<FMT>(W, scales, r, k0 + kk, d.k) : 0.0f;
+        float4 x0 = 0, x1 = 0, w0 = 0, w1 = 0;
+        if (t_ok) {
+            x0 = ((device const float4*)(xrow + k0))[0];
+            x1 = ((device const float4*)(xrow + k0))[1];
         }
+        if (r_ok) load_weights8<FMT>(W, scales, r0 + lr, k0 + lk, d.k, w0, w1);
+        threadgroup float4* xd = (threadgroup float4*)(xs + lr * LD + lk);
+        threadgroup float4* wd = (threadgroup float4*)(ws + lr * LD + lk);
+        xd[0] = x0;
+        xd[1] = x1;
+        wd[0] = w0;
+        wd[1] = w1;
         threadgroup_barrier(mem_flags::mem_threadgroup);
         for (uint kk = 0; kk < BK; kk += 8) {
             simdgroup_float8x8 a[2], b[2];
-            for (uint i = 0; i < 2; i++) simdgroup_load(a[i], xs + (sm * 16 + i * 8) * BK + kk, BK);
+            for (uint i = 0; i < 2; i++) simdgroup_load(a[i], xs + (sm * 16 + i * 8) * LD + kk, LD);
             // ws holds rows x k; loading it transposed gives the k x rows block we need.
-            for (uint j = 0; j < 2; j++) simdgroup_load(b[j], ws + (sn * 16 + j * 8) * BK + kk, BK, ulong2(0, 0), true);
+            for (uint j = 0; j < 2; j++)
+                simdgroup_load(b[j], ws + (sn * 16 + j * 8) * LD + kk, LD, ulong2(0, 0), true);
             for (uint i = 0; i < 2; i++)
                 for (uint j = 0; j < 2; j++) simdgroup_multiply_accumulate(c[i][j], a[i], b[j], c[i][j]);
         }
         threadgroup_barrier(mem_flags::mem_threadgroup);
     }
 
-    for (uint i = 0; i < 2; i++)
-        for (uint j = 0; j < 2; j++) simdgroup_store(c[i][j], cs + (sm * 16 + i * 8) * BN + sn * 16 + j * 8, BN);
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-    for (uint idx = tid; idx < BM * BN; idx += 128) {
-        uint t = t0 + idx / BN, r = r0 + idx % BN;
-        if (t < d.n && r < d.m) y[t * d.m + r] = cs[idx] + (d.has_bias ? bias[r] : 0.0f);
+    // A full tile with no bias goes straight to memory. Otherwise each 8x8
+    // block goes through a small patch of threadgroup memory (free again
+    // after the last barrier), to add the bias and skip rows past the edges.
+    if (t0 + BM <= d.n && r0 + BN <= d.m && !d.has_bias) {
+        for (uint i = 0; i < 2; i++)
+            for (uint j = 0; j < 2; j++)
+                simdgroup_store(c[i][j], y + (t0 + sm * 16 + i * 8) * d.m + r0 + sn * 16 + j * 8, d.m);
+        return;
     }
+    threadgroup float* cs = smem + sg * 64;
+    uint lane = tid % 32;
+    for (uint i = 0; i < 2; i++)
+        for (uint j = 0; j < 2; j++) {
+            simdgroup_store(c[i][j], cs, 8);
+            simdgroup_barrier(mem_flags::mem_threadgroup);
+            for (uint e = lane; e < 64; e += 32) {
+                uint t = t0 + sm * 16 + i * 8 + e / 8, r = r0 + sn * 16 + j * 8 + e % 8;
+                if (t < d.n && r < d.m) y[t * d.m + r] = cs[e] + (d.has_bias ? bias[r] : 0.0f);
+            }
+            simdgroup_barrier(mem_flags::mem_threadgroup);
+        }
 }
 
 #define TILED_SIGNATURE                                                                                   \
