@@ -133,3 +133,64 @@ fn gpu_multi_token_pass_matches_single_steps() {
         }
     }
 }
+
+/// The attention kernels are built for head sizes 32, 64, 96 and 128. The real
+/// models only have 64, so check each size on a small random model: the GPU
+/// must match the CPU for a whole prompt at once (`attention`) and when
+/// decoding one token at a time from the cache (`attention_decode`).
+#[test]
+fn gpu_matches_cpu_for_every_head_size() {
+    use plumb::train::{self, Settings};
+    if !have_metal() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("plumb-metal-heads-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = std::fs::read_to_string("tests/fixtures/stories.txt").unwrap();
+    let bpe = train::bpe::train(&train::bpe::count_chunks(&text).unwrap(), 300);
+    let tok = dir.join("tokenizer.json");
+    std::fs::write(&tok, train::bpe::tokenizer_json(&bpe).to_string()).unwrap();
+    let tokens: Vec<u32> = (0..40).map(|i| (i * 37 + 11) % 300).collect();
+
+    for head_dim in [32, 64, 96, 128] {
+        let out = dir.join(format!("h{head_dim}"));
+        let s = Settings {
+            hidden: 4 * head_dim,
+            layers: 2,
+            heads: 4,
+            kv_heads: 2,
+            inter: 128,
+            ..Settings::default()
+        };
+        train::init_model(&out, &tok, &s).unwrap();
+        let model = Model::load(&out, Format::F32).unwrap();
+        let vocab = model.cfg.vocab_size;
+        let cpu = model.forward(&tokens, &mut |_, _, _| {}).unwrap();
+
+        let mut gpu = MetalEngine::new(&model, 64).unwrap();
+        let full = gpu.forward_all(&tokens).unwrap();
+        let d = max_rel_diff(&cpu, &full);
+        assert!(
+            d < 1e-4,
+            "head_dim {head_dim}: GPU prompt logits differ from CPU by {d}"
+        );
+
+        gpu.reset();
+        let mut got = gpu.step(&tokens[..5], true, &mut |_, _, _| {}, None).unwrap();
+        for &t in &tokens[5..] {
+            got.extend(gpu.step(&[t], true, &mut |_, _, _| {}, None).unwrap());
+        }
+        for pos in 0..tokens.len() {
+            let d = max_rel_diff(
+                &cpu[pos * vocab..(pos + 1) * vocab],
+                &got[pos * vocab..(pos + 1) * vocab],
+            );
+            assert!(
+                d < 1e-4,
+                "head_dim {head_dim}, position {pos}: cached GPU logits differ from CPU by {d}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

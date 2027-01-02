@@ -395,7 +395,7 @@ The differences come from where each engine rounds:
 | 3,000 | 12.3M | 2.03 |
 | 4,000 | 16.4M | 1.96 |
 
-**Plumb vs PyTorch on the trained weights.** On a story prompt, all 57 layer checkpoints pass the CPU harness ([report](reports/layers-cpu-tinystories.md)), and with f32 weights, greedy generation matches Hugging Face token for token on 5 story prompts at two repetition penalties, 64 tokens each. The Metal backend does not run this model yet: its attention kernel assumes a head size of 64, and this model's is 32.
+**Plumb vs PyTorch on the trained weights.** On a story prompt, all 57 layer checkpoints pass the harness on both CPU and Metal ([CPU](reports/layers-cpu-tinystories.md), [Metal](reports/layers-metal-tinystories.md)). With f32 weights, greedy generation matches Hugging Face token for token on 5 story prompts at two repetition penalties, 64 tokens each, on both backends. This model's head size is 32. The Metal attention kernels are built for head sizes 32, 64, 96 and 128.
 
 **Samples.** Unedited output from `plumb generate --model data/run --seed 1 --max-tokens 150` with the default sampling settings and bf16 weights. The first one hits the 150-token limit mid-sentence.
 
@@ -412,5 +412,5 @@ The grammar is mostly right and the stories have a shape, but the model loses tr
 ## Supported
 
 - Qwen2.5-0.5B-Instruct and SmolLM2-135M-Instruct, in bf16, int8 and int4, on CPU and Metal.
-- Models trained with `plumb train`, on the CPU. Prompts go in as plain text when the tokenizer has no chat template.
+- Models trained with `plumb train`, on CPU and Metal (Metal needs a head size of 32, 64, 96 or 128). Prompts go in as plain text when the tokenizer has no chat template.
 - `generate` runs one conversation. `serve` runs up to `--slots` of them together, each with room for `--ctx` tokens, on 127.0.0.1 with the OpenAI chat format.

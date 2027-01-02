@@ -233,7 +233,9 @@ kernel void copy_rows(device const float* src [[buffer(0)]], device float* dst [
 // result is the same as a normal softmax. The whole row of scores is
 // never stored, which matters for long contexts.
 //
-// Each thread owns head_dim / 32 = 2 dimensions of the output.
+// Each thread owns P = head_dim / 32 dimensions of the output: lane i owns
+// dimensions i, i + 32, i + 64, ... The kernels are templates on P and are
+// built for head_dim 32, 64, 96 and 128 (see the instantiations below).
 // ---------------------------------------------------------------------------
 
 struct AttnDims {
@@ -243,12 +245,15 @@ struct AttnDims {
     float scale;
 };
 
-constant constexpr uint HEAD_DIM = 64;
+#define ATTN_SIGNATURE                                                                          \
+    (device const float* q [[buffer(0)]], device const float* kc [[buffer(1)]],                 \
+     device const float* vc [[buffer(2)]], device float* out [[buffer(3)]],                     \
+     constant AttnDims& d [[buffer(4)]], device const RowPos* rows [[buffer(5)]],               \
+     uint2 tg [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]])
 
-kernel void attention(device const float* q [[buffer(0)]], device const float* kc [[buffer(1)]],
-                      device const float* vc [[buffer(2)]], device float* out [[buffer(3)]],
-                      constant AttnDims& d [[buffer(4)]], device const RowPos* rows [[buffer(5)]],
-                      uint2 tg [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]]) {
+template <uint P>
+kernel void attention ATTN_SIGNATURE {
+    constexpr uint HEAD_DIM = 32 * P;
     uint h = tg.x, t = tg.y;
     uint kvh = h / (d.q_heads / d.kv_heads);
     uint pos = rows[t].pos;  // this token may look at keys 0..pos of its own slot
@@ -257,12 +262,12 @@ kernel void attention(device const float* q [[buffer(0)]], device const float* k
 
     threadgroup float qs[HEAD_DIM];
     device const float* qrow = q + (t * d.q_heads + h) * HEAD_DIM;
-    qs[lane] = qrow[lane];
-    qs[lane + 32] = qrow[lane + 32];
+    for (uint k = 0; k < P; k++) qs[lane + 32 * k] = qrow[lane + 32 * k];
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
     float m = -INFINITY, l = 0;
-    float o0 = 0, o1 = 0;
+    float o[P];
+    for (uint k = 0; k < P; k++) o[k] = 0;
     for (uint c = 0; c <= pos; c += 32) {
         uint s = c + lane;
         float score = -INFINITY;
@@ -277,21 +282,23 @@ kernel void attention(device const float* q [[buffer(0)]], device const float* k
         float correction = exp(m - m_new);
         float e = (s <= pos) ? exp(score - m_new) : 0.0f;
         l = l * correction + simd_sum(e);
-        o0 *= correction;
-        o1 *= correction;
+        for (uint k = 0; k < P; k++) o[k] *= correction;
         uint count = min(32u, pos + 1 - c);
         for (uint j = 0; j < count; j++) {
             float p = simd_shuffle(e, j);
             device const float* v = vc + (c + j) * d.kv_stride + kvh * HEAD_DIM;
-            o0 += p * v[lane];
-            o1 += p * v[lane + 32];
+            for (uint k = 0; k < P; k++) o[k] += p * v[lane + 32 * k];
         }
         m = m_new;
     }
     device float* orow = out + (t * d.q_heads + h) * HEAD_DIM;
-    orow[lane] = o0 / l;
-    orow[lane + 32] = o1 / l;
+    for (uint k = 0; k < P; k++) orow[lane + 32 * k] = o[k] / l;
 }
+
+template [[host_name("attention_32")]] kernel void attention<1> ATTN_SIGNATURE;
+template [[host_name("attention_64")]] kernel void attention<2> ATTN_SIGNATURE;
+template [[host_name("attention_96")]] kernel void attention<3> ATTN_SIGNATURE;
+template [[host_name("attention_128")]] kernel void attention<4> ATTN_SIGNATURE;
 
 // ---------------------------------------------------------------------------
 // Attention for generating tokens (a few new tokens), split across the keys
@@ -312,12 +319,16 @@ kernel void attention(device const float* q [[buffer(0)]], device const float* k
 
 constant constexpr uint ATTN_SPLITS = 16;
 
-kernel void attention_decode(device const float* q [[buffer(0)]], device const float* kc [[buffer(1)]],
-                             device const float* vc [[buffer(2)]], device float* out [[buffer(3)]],
-                             constant AttnDims& d [[buffer(4)]], device const RowPos* rows [[buffer(5)]],
-                             uint2 tg [[threadgroup_position_in_grid]],
-                             uint sg [[simdgroup_index_in_threadgroup]],
-                             uint lane [[thread_index_in_simdgroup]]) {
+#define ATTN_DECODE_SIGNATURE                                                                   \
+    (device const float* q [[buffer(0)]], device const float* kc [[buffer(1)]],                 \
+     device const float* vc [[buffer(2)]], device float* out [[buffer(3)]],                     \
+     constant AttnDims& d [[buffer(4)]], device const RowPos* rows [[buffer(5)]],               \
+     uint2 tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],     \
+     uint lane [[thread_index_in_simdgroup]])
+
+template <uint P>
+kernel void attention_decode ATTN_DECODE_SIGNATURE {
+    constexpr uint HEAD_DIM = 32 * P;
     // One threadgroup per (query head, new token). Token t may look at keys
     // 0..pos of its own slot.
     uint h = tg.x, t = tg.y;
@@ -331,13 +342,13 @@ kernel void attention_decode(device const float* q [[buffer(0)]], device const f
     threadgroup float part_o[ATTN_SPLITS][HEAD_DIM];
     device const float* qrow = q + (t * d.q_heads + h) * HEAD_DIM;
     if (sg == 0) {
-        qs[lane] = qrow[lane];
-        qs[lane + 32] = qrow[lane + 32];
+        for (uint k = 0; k < P; k++) qs[lane + 32 * k] = qrow[lane + 32 * k];
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
     float m = -INFINITY, l = 0;
-    float o0 = 0, o1 = 0;
+    float o[P];
+    for (uint k = 0; k < P; k++) o[k] = 0;
     for (uint c = sg * 32; c <= pos; c += 32 * ATTN_SPLITS) {
         uint s = c + lane;
         float score = -INFINITY;
@@ -352,14 +363,12 @@ kernel void attention_decode(device const float* q [[buffer(0)]], device const f
         float correction = exp(m - m_new);
         float e = (s <= pos) ? exp(score - m_new) : 0.0f;
         l = l * correction + simd_sum(e);
-        o0 *= correction;
-        o1 *= correction;
+        for (uint k = 0; k < P; k++) o[k] *= correction;
         uint count = min(32u, pos + 1 - c);
         for (uint j = 0; j < count; j++) {
             float p = simd_shuffle(e, j);
             device const float* v = vc + (c + j) * d.kv_stride + kvh * HEAD_DIM;
-            o0 += p * v[lane];
-            o1 += p * v[lane + 32];
+            for (uint k = 0; k < P; k++) o[k] += p * v[lane + 32 * k];
         }
         m = m_new;
     }
@@ -367,26 +376,29 @@ kernel void attention_decode(device const float* q [[buffer(0)]], device const f
         part_m[sg] = m;
         part_l[sg] = l;
     }
-    part_o[sg][lane] = o0;
-    part_o[sg][lane + 32] = o1;
+    for (uint k = 0; k < P; k++) part_o[sg][lane + 32 * k] = o[k];
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
     if (sg == 0) {
         float big = -INFINITY;
         for (uint i = 0; i < ATTN_SPLITS; i++) big = max(big, part_m[i]);
-        float total = 0, r0 = 0, r1 = 0;
+        float total = 0, r[P];
+        for (uint k = 0; k < P; k++) r[k] = 0;
         for (uint i = 0; i < ATTN_SPLITS; i++) {
             // A simdgroup that saw no keys has m = -inf and l = 0; its weight is exp(-inf) = 0.
             float w = (part_l[i] > 0) ? exp(part_m[i] - big) : 0.0f;
             total += part_l[i] * w;
-            r0 += part_o[i][lane] * w;
-            r1 += part_o[i][lane + 32] * w;
+            for (uint k = 0; k < P; k++) r[k] += part_o[i][lane + 32 * k] * w;
         }
         device float* orow = out + (t * d.q_heads + h) * HEAD_DIM;
-        orow[lane] = r0 / total;
-        orow[lane + 32] = r1 / total;
+        for (uint k = 0; k < P; k++) orow[lane + 32 * k] = r[k] / total;
     }
 }
+
+template [[host_name("attention_decode_32")]] kernel void attention_decode<1> ATTN_DECODE_SIGNATURE;
+template [[host_name("attention_decode_64")]] kernel void attention_decode<2> ATTN_DECODE_SIGNATURE;
+template [[host_name("attention_decode_96")]] kernel void attention_decode<3> ATTN_DECODE_SIGNATURE;
+template [[host_name("attention_decode_128")]] kernel void attention_decode<4> ATTN_DECODE_SIGNATURE;
 
 // ---------------------------------------------------------------------------
 // Elementwise.

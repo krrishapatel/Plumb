@@ -193,8 +193,11 @@ impl MetalEngine {
     /// The same, with room for `slots` separate conversations (see batch.rs).
     pub fn with_slots(model: &Model, max_ctx: usize, slots: usize) -> Result<Self> {
         let cfg = model.cfg.clone();
-        if cfg.head_dim() != 64 {
-            return Err("the Metal attention kernel assumes head_dim 64".into());
+        let head_dim = cfg.head_dim();
+        if !(head_dim.is_multiple_of(32) && (32..=128).contains(&head_dim)) {
+            return Err(
+                format!("the Metal attention kernels support head_dim 32, 64, 96 or 128, not {head_dim}").into(),
+            );
         }
         let device = Device::system_default().ok_or("no Metal device")?;
         let options = CompileOptions::new();
@@ -220,8 +223,6 @@ impl MetalEngine {
             "rms_norm",
             "rope",
             "copy_rows",
-            "attention",
-            "attention_decode",
             "matvecn_bf16",
             "matvecn_q8",
             "matvecn_q4",
@@ -229,6 +230,11 @@ impl MetalEngine {
             "add_in_place",
         ] {
             let f = library.get_function(name, None)?;
+            pipelines.insert(name, device.new_compute_pipeline_state_with_function(&f)?);
+        }
+        // The attention kernels are built once per head size (see kernels.metal).
+        for name in ["attention", "attention_decode"] {
+            let f = library.get_function(&format!("{name}_{head_dim}"), None)?;
             pipelines.insert(name, device.new_compute_pipeline_state_with_function(&f)?);
         }
 
