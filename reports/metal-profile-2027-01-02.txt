@@ -1,0 +1,34 @@
+== before: commit e065ed0 (main's kernels plus the timing), examples/bench_metal_prefill
+launch                            calls     gpu ms  share
+matmul_tiled_bf16 4864x896           48    173.050  43.6%
+matmul_tiled_bf16 896x4864           24    129.107  32.6%
+matmul_tiled_bf16 896x896            48     37.254   9.4%
+attention                            24     32.169   8.1%
+matmul_tiled_bf16 128x896            48      9.378   2.4%
+silu_mul                             24      7.820   2.0%
+matvec_bf16 151936x896                1      2.796   0.7%
+add                                  48      1.988   0.5%
+rope 14 heads                        24      1.357   0.3%
+rms_norm                             49      1.355   0.3%
+copy_rows                            24      0.141   0.0%
+rope 2 heads                         24      0.137   0.0%
+embed                                 1      0.012   0.0%
+sum of launches 396.563 ms, first start to last end 397.047 ms, wall 397.380 ms
+pass 2: 397.7 ms, 1287 tok/s
+== new build, examples/bench_metal_prefill
+launch                            calls     gpu ms  share
+matmul_tiled_bf16 4864x896           48     97.239  50.7%
+matmul_tiled_bf16 896x4864           24     50.359  26.3%
+matmul_tiled_bf16 896x896            48     18.772   9.8%
+attention_prefill                    24      7.658   4.0%
+silu_mul                             24      7.470   3.9%
+matmul_tiled_bf16 128x896            48      3.293   1.7%
+matvec_bf16 151936x896                1      2.668   1.4%
+add                                  48      2.267   1.2%
+rms_norm                             49      1.335   0.7%
+rope 14 heads                        24      0.489   0.3%
+rope 2 heads                         24      0.137   0.1%
+copy_rows                            24      0.132   0.1%
+embed                                 1      0.011   0.0%
+sum of launches 191.830 ms, first start to last end 192.552 ms, wall 192.899 ms
+pass 2: 193.2 ms, 2650 tok/s

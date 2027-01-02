@@ -6,7 +6,7 @@
 
 An LLM inference engine written from scratch in Rust, checked against PyTorch at every layer.
 
-It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) and [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) (a Llama-style model) on the CPU or on an Apple GPU with Metal, from the command line or as a server that answers many people at once. No ML framework is used: the tokenizer, sampling, KV cache, batching, int8/int4 quantization, HTTP server, and every kernel are in `src/`, in about 5,800 lines of Rust and Metal counting comments and unit tests. It can also train a small Llama-style model from scratch on the CPU (`src/train/`, another 1,900 lines), with every gradient checked against PyTorch.
+It runs [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) and [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) (a Llama-style model) on the CPU or on an Apple GPU with Metal, from the command line or as a server that answers many people at once. No ML framework is used: the tokenizer, sampling, KV cache, batching, int8/int4 quantization, HTTP server, and every kernel are in `src/`, in about 6,200 lines of Rust and Metal counting comments and unit tests. It can also train a small Llama-style model from scratch on the CPU (`src/train/`, another 1,900 lines), with every gradient checked against PyTorch.
 
 The name comes from a plumb line, the weighted string builders use to check that a wall is truly vertical. The main idea of this project is checking: every one of the 219 intermediate tensors in a Qwen forward pass is compared against PyTorch, with a tolerance that is measured instead of guessed.
 
@@ -67,9 +67,9 @@ Three prompts: a fact (13 tokens), code (17 tokens), and a story (59 tokens), on
 | CPU | fact | 219 / 219 | 191 / 218 | 6.5e-6 | 13 / 13 |
 | CPU | code | 219 / 219 | 188 / 218 | 1.4e-5 | 17 / 17 |
 | CPU | story | 219 / 219 | 189 / 218 | 1.9e-5 | 59 / 59 |
-| Metal | fact | 219 / 219 | 193 / 218 | 7.5e-6 | 13 / 13 |
-| Metal | code | 219 / 219 | 167 / 218 | 4.1e-5 | 17 / 17 |
-| Metal | story | 219 / 219 | 167 / 218 | 3.0e-5 | 59 / 59 |
+| Metal | fact | 219 / 219 | 193 / 218 | 9.6e-6 | 13 / 13 |
+| Metal | code | 219 / 219 | 171 / 218 | 4.1e-5 | 17 / 17 |
+| Metal | story | 219 / 219 | 169 / 218 | 3.0e-5 | 59 / 59 |
 
 SmolLM2 goes through the same harness on the fact prompt: 273 of 273 checkpoints pass on both backends (nine in each of its 30 layers, plus three), with the same next token as float64 at 13 of 13 positions.
 
@@ -77,7 +77,7 @@ SmolLM2 goes through the same harness on the fact prompt: 273 of 273 checkpoints
 
 Where plumb's error is above PyTorch's on the CPU, it is almost always a norm output, where the difference is about one float32 rounding step. The few others are MLP and projection outputs, at up to 1.7 times PyTorch's error and never above 2.3e-6. For the smallest errors the harness has a floor: errors under 1e-6 pass, since that is within about 8 float32 rounding steps and the ratio between two numbers that small is mostly noise.
 
-On Metal, prompts of 16 tokens or more use the tiled matrix-unit kernel, which adds in blocks of 8 and so in a different order. Its error is up to 1.8 times PyTorch's at some checkpoints, inside the 4x bar.
+On Metal, prompts of 16 tokens or more use the tiled matrix-unit kernel, and prompts of 9 or more use the block attention kernel, which both add in blocks of 8 and so in a different order. The error is up to 1.7 times PyTorch's at some checkpoints, inside the 4x bar.
 
 The harness also covers generation. `harness/check_generate.py` runs greedy decoding on 5 prompts in plumb and in Hugging Face `model.generate()` and requires the same tokens. It passes for both models on both backends, with the repetition penalty at 1.0 and at 1.1 (see the [walkthrough](docs/walkthrough.md#6-generating-text-srcsamplerrs-srcgeneraters) for why both).
 
@@ -181,6 +181,7 @@ harness/check_generate.py   greedy generation vs Hugging Face
 harness/check_grads.py   every gradient and AdamW step vs PyTorch float64
 harness/plot_training.py   loss curve from a training log
 harness/bench.py     speed and memory vs PyTorch and MLX
+harness/ab_metal.py  old and new builds on Metal, taking turns
 harness/bench_serve.py   server speed by number of users
 harness/mlx_eval.py  MLX perplexity and speed on the same model
 scripts/check.sh     runs every check
@@ -198,7 +199,7 @@ docs/walkthrough.md  every piece explained in plain words
 
 **4. int8 and int4 quantization.** Done. int8 with one scale per row, int4 in groups of 32 with one scale per group (llama.cpp's Q4_0 layout). The int4 quantizer searches for the scale with the least error in each group. Accuracy is measured with perplexity, KL divergence and top-1 agreement against f32 on WikiText-2.
 
-**5. Metal GPU kernels.** Done. A matrix-vector kernel for decode, a tiled kernel using the GPU's 8x8 matrix instructions for prefill, and FlashAttention-style attention with an online softmax. The same layer-by-layer harness runs on the GPU. Compared against MLX on the same model and prompt.
+**5. Metal GPU kernels.** Done. A matrix-vector kernel for decode, a tiled kernel using the GPU's 8x8 matrix instructions for prefill, and FlashAttention-style attention with an online softmax, which for prompts also runs on the matrix instructions. The same layer-by-layer harness runs on the GPU. Compared against MLX on the same model and prompt.
 
 **6. A server with continuous batching.** Done. Conversations of different lengths share each GPU pass, and they join and leave between passes. [Results](#serving-many-people-at-once) are below.
 
@@ -210,63 +211,77 @@ docs/walkthrough.md  every piece explained in plain words
 
 ### Accuracy of quantized weights
 
-4,088 tokens of WikiText-2 (test split), in windows of 512. Perplexity is how surprised the model is by the real next token, lower is better. KL and top-1 compare each format's next-token distribution to the f32 model's at every position.
+The whole WikiText-2 test split (298,938 tokens with Qwen's tokenizer), in windows of 512, run on Metal with `plumb eval`. Perplexity is how surprised the model is by the real next token, lower is better. KL and top-1 compare each format's next-token distribution to the f32 model's at every position. The ranges are 95% ranges, treating each window as one sample (tokens inside a window share context, so they are not independent). The ratio to f32 is paired by window, so it is much tighter than the perplexity range itself. Every number is in [`reports/eval-wikitext2-full.json`](reports/eval-wikitext2-full.json).
 
-| weights | size | perplexity | mean KL vs f32 | top-1 same as f32 |
-|---|---|---|---|---|
-| f32 | 1,976 MB | 19.61 | 0 | 100% |
-| bf16 | 988 MB | 19.61 | 0 | 100% |
-| int8 | 632 MB | 19.51 | 0.0036 | 97.2% |
-| int4, simple scale (max / 7) | 496 MB | 23.24 | 0.206 | 75.9% |
-| int4, searched scale | 496 MB | 22.49 | 0.167 | 79.0% |
+| weights | size | perplexity | perplexity / f32's | mean KL vs f32 | top-1 same as f32 |
+|---|---|---|---|---|---|
+| f32 | 1,976 MB | 18.53 (18.00 to 19.09) | 1 | 0 | 100% |
+| bf16 | 988 MB | 18.53 | 1 | 0 | 100% |
+| int8 | 632 MB | 18.50 | 0.998 to 0.999 | 0.0035 | 97.1% |
+| int4 | 496 MB | 21.59 | 1.161 to 1.168 | 0.165 | 79.3% |
+| int8, embedding quantized too | 496 MB | 18.51 | 0.999 to 0.999 | 0.0039 | 96.7% |
+| int4, embedding quantized too | 309 MB | 22.34 | 1.201 to 1.209 | 0.208 | 75.2% |
 
-bf16 is exact because the file is stored in bf16. The f32 perplexity matches Hugging Face's own (19.612). int8 is slightly *lower* than f32 here, which is noise: KL shows it is a small change in every direction. Sizes include the bf16 embedding table, which all formats keep (it is also the output layer and the most sensitive matrix).
+bf16 is exact because the file is stored in bf16. int8's perplexity is 0.2% *lower* than f32's, and the paired range leaves out 1, so on this text the rounding happens to help a little. It still changes the distribution: KL is above zero and the top token differs at 2.9% of positions.
 
-The same check in MLX, which stores an offset per group as well as a scale:
+The embedding table is also the output layer here, so every logit depends on it. By default it stays bf16 in every format (llama.cpp's default too). `--quantize-embedding` stores it in the chosen format as well, which MLX does by default. For int8 that costs almost nothing in accuracy; for int4 it raises perplexity by another 3.5% (21.59 to 22.34). Its effect on speed is in [faster prompt reading on Metal](#faster-prompt-reading-on-metal).
+
+An earlier version of this table used only the first 4,088 tokens, with no ranges: f32 19.61, int8 19.51, int4 22.49. On those tokens the simple int4 scale (max / 7, no search) gave 23.24 against the searched scale's 22.49, at the same size.
+
+The same text in MLX (`harness/mlx_eval.py`), which stores an offset per group as well as a scale:
 
 | MLX weights | perplexity |
 |---|---|
-| bf16 | 19.61 |
-| int8, groups of 32, bf16 embedding | 19.60 |
-| int4, groups of 32, bf16 embedding | 22.22 |
-| int4, groups of 32, embedding quantized too | 23.31 |
-| int4, groups of 64, embedding quantized too (MLX's default) | 23.92 |
+| bf16 | 18.55 |
+| int8, groups of 32, bf16 embedding | 18.55 |
+| int4, groups of 32, bf16 embedding | 21.01 |
+| int4, groups of 32, embedding quantized too | 21.91 |
+| int4, groups of 64, embedding quantized too (MLX's default) | 22.68 |
 
-So at matched settings plumb's int4 is within 0.3 perplexity of MLX's, and better than MLX's default settings.
+At matched settings plumb's int4 is 0.6 perplexity worse than MLX's (21.59 against 21.01 with a bf16 embedding, 22.34 against 21.91 with it quantized), which fits MLX storing an offset per group and plumb not. Both of plumb's int4 settings are better than MLX's default. MLX's bf16 run also keeps its activations in bf16, where plumb's are float32, which may explain why it is 0.02 above plumb's.
 
 ### Speed and memory
 
-Machine: Apple M4, macOS 26.6.2. Workload: 512-token prompt, 128 generated tokens, greedy. Median of 5 runs.
+Machine: Apple M4, macOS 26.6.2. Workload: 512-token prompt, 128 generated tokens, greedy. Median of 5 runs. The engines take turns for 5 rounds, and each run first waits up to 40 seconds for the CPU to be at least 80% idle. Prefill is processing the prompt. Decode is generating one token at a time with the KV cache. PyTorch and MLX get a warm-up pass first; plumb is timed on its first pass.
 
-| engine | device | weights | prefill (tok/s) | decode (tok/s) | peak memory (MB) |
-|---|---|---|---|---|---|
-| plumb | CPU | bf16 | 597 | 26.7 | 1937 |
-| plumb | CPU | int8 | 524 | 34.0 | 1361 |
-| plumb | CPU | int4 | 526 | 30.7 | 1256 |
-| PyTorch | CPU | f32 | 964 | 21.1 | 2312 |
-| PyTorch | CPU | bf16 | 65 | 26.2 | 1364 |
-| plumb | Metal | bf16 | 575 | 45.9 | 1985 |
-| plumb | Metal | int8 | 651 | 75.8 | 1650 |
-| plumb | Metal | int4 | 868 | 85.5 | 1539 |
-| MLX | Metal | bf16 | 1333 | 48.4 | 1345 |
-| MLX | Metal | int8 (bf16 embedding) | 1285 | 67.0 | 1180 |
-| MLX | Metal | int4 (bf16 embedding) | 1226 | 74.7 | 1152 |
-| MLX | Metal | int4 (MLX default, group 64) | 1444 | 113.6 | 1374 |
+On the CPU (2026-12-30, [`reports/bench-2026-12-30.json`](reports/bench-2026-12-30.json)):
 
-Prefill is processing the prompt. Decode is generating one token at a time with the KV cache. The engines take turns for 5 rounds, and each run first waits up to 40 seconds for the CPU to be at least 80% idle. The CPU and Metal rows are from separate sessions. PyTorch and MLX get a warm-up pass first; plumb is timed on its first pass. Single runs still moved: plumb's bf16 CPU prefill ranged from 415 to 733 tok/s. Every run is in [`reports/bench-2026-12-30.json`](reports/bench-2026-12-30.json).
+| engine | weights | prefill (tok/s) | decode (tok/s) | peak memory (MB) |
+|---|---|---|---|---|
+| plumb | bf16 | 597 | 26.7 | 1937 |
+| plumb | int8 | 524 | 34.0 | 1361 |
+| plumb | int4 | 526 | 30.7 | 1256 |
+| PyTorch | f32 | 964 | 21.1 | 2312 |
+| PyTorch | bf16 | 65 | 26.2 | 1364 |
 
-What the table shows:
+Single runs moved a lot in that session: plumb's bf16 prefill ranged from 415 to 733 tok/s.
 
-- **On the GPU,** plumb decodes at about MLX's speed at the same settings: 46 tok/s against 48 in bf16, and 86 against 75 in int4. MLX's default int4, which also quantizes the embedding, is faster at 114. MLX reads prompts 1.4 to 2.3 times faster than plumb.
-- **Smaller weights speed up decode, as expected.** On Metal, int8 is 1.7 times and int4 1.9 times faster than bf16 at decode.
+On the GPU (2027-01-02, with the faster prompt kernels below, on a quiet machine, [`reports/bench-metal-2027-01-02.json`](reports/bench-metal-2027-01-02.json)):
+
+| engine | weights | prefill (tok/s) | decode (tok/s) | peak memory (MB) |
+|---|---|---|---|---|
+| plumb | bf16 | 2047 | 81.4 | 1985 |
+| plumb | int8 | 2368 | 116.7 | 1650 |
+| plumb | int4 | 2315 | 134.3 | 1540 |
+| plumb | int4, embedding quantized too | 2248 | 175.6 | 1463 |
+| MLX | bf16 | 3377 | 88.7 | 1345 |
+| MLX | int8 (bf16 embedding) | 3295 | 127.2 | 1245 |
+| MLX | int4 (bf16 embedding) | 3442 | 161.0 | 1358 |
+| MLX | int4 (MLX default, group 64) | 3471 | 256.1 | 1374 |
+
+What the tables show:
+
+- **On the GPU, MLX reads prompts 1.4 to 1.7 times faster than plumb** at matched settings. Against the old build's medians from the same night (below), it was 2.5 to 3.2 times. MLX's activations are bf16, where plumb's are float32.
+- **MLX also decodes faster on a quiet machine:** 9% in bf16 and int8, 20% in int4. An earlier session, with other work running, had the two level. MLX's default int4, which also quantizes the embedding and uses groups of 64, is faster again at 256 tok/s against plumb's 176 with its embedding quantized.
+- **Smaller weights speed up decode, as expected.** On Metal, int8 is 1.4 times and int4 1.6 times faster than bf16 at decode, and int4 is 2.2 times faster with the embedding quantized too.
 - **On the CPU,** plumb's int8 is the fastest at decode, at 34 tok/s against 26 for PyTorch's faster setting. In bf16 the two are level. PyTorch in f32 reads prompts 1.6 to 1.8 times faster than plumb.
 - **Memory is measured differently per engine.** plumb and PyTorch report the peak memory of the whole process. MLX reports its own peak GPU allocation. plumb's Metal runs also count the weights twice, once as loaded from the file and once in GPU buffers, because the CPU copy is kept around.
 
-The workload is fixed by `harness/bench.py`. Each engine runs in its own process, one at a time.
+The workload is fixed by `harness/bench.py` (`--metal` runs only the GPU rows). Each engine runs in its own process, one at a time.
 
 ### Against llama.cpp
 
-llama.cpp (build 12977) on the same model, converted to GGUF with its own script and quantized with `llama-quantize`. Measured with `llama-bench`: prefill on a 512-token prompt, decode as 128 tokens generated after 512 tokens of context, 4 CPU threads. plumb and llama.cpp took turns for 5 rounds in a separate session from the table above, so plumb's numbers differ a little. Medians, in tokens per second. Raw output is in [`reports/llama-cpp-bench.jsonl`](reports/llama-cpp-bench.jsonl).
+llama.cpp (build 12977) on the same model, converted to GGUF with its own script and quantized with `llama-quantize`. Measured with `llama-bench`: prefill on a 512-token prompt, decode as 128 tokens generated after 512 tokens of context, 4 CPU threads. plumb and llama.cpp took turns for 5 rounds in a separate session from the tables above, before the faster Metal prompt kernels below, so plumb's Metal prefill here is the old one. Medians, in tokens per second. Raw output is in [`reports/llama-cpp-bench.jsonl`](reports/llama-cpp-bench.jsonl).
 
 | device | weights | llama.cpp prefill | plumb prefill | llama.cpp decode | plumb decode |
 |---|---|---|---|---|---|
@@ -279,7 +294,7 @@ llama.cpp (build 12977) on the same model, converted to GGUF with its own script
 | CPU | int4 (Q4_0), bf16 embedding | 328 | 564 | 14.9 | 29.5 |
 | CPU | int4 (Q4_0), embedding quantized too (llama.cpp's default) | 339 |  | 61.8 |  |
 
-On the GPU, plumb decodes at 96 to 119% of llama.cpp's speed at matched settings, and reads prompts at 59 to 86% of it.
+On the GPU, plumb decoded at 96 to 119% of llama.cpp's speed at matched settings, and read prompts at 59 to 86% of it. llama.cpp has not been rerun since plumb's prompt reading got faster.
 
 On the CPU, plumb reads prompts 1.5 to 1.8 times faster than llama.cpp with 4 threads. llama.cpp's best thread count depends on the weights, so I also ran its prefill with 4 to 8 threads, taking turns with plumb:
 
@@ -292,6 +307,48 @@ On the CPU, plumb reads prompts 1.5 to 1.8 times faster than llama.cpp with 4 th
 So plumb is 1.7 times faster in bf16, 1.1 times in int8, and level in int4.
 
 plumb also decodes faster on the CPU when the 151936 x 896 output layer is kept in bf16. llama.cpp's CPU path is slow on bf16, and that one matrix is over a quarter of the model. Once it is quantized too, llama.cpp's CPU decode jumps to 62 tok/s.
+
+### Faster prompt reading on Metal
+
+`PLUMB_GPU_PROFILE=1` gives every kernel launch its own command buffer and prints the GPU time of each, summed by kernel and matrix shape. `cargo run --release --example bench_metal_prefill` runs a 512-token prompt several times in a row with it. One warm bf16 pass on a quiet machine, before and after ([`reports/metal-profile-2027-01-02.txt`](reports/metal-profile-2027-01-02.txt)):
+
+| kernel | calls | before (ms) | after (ms) |
+|---|---|---|---|
+| matmul gate and up, 4864 x 896 | 48 | 173.1 | 97.2 |
+| matmul down, 896 x 4864 | 24 | 129.1 | 50.4 |
+| matmul q and o, 896 x 896 | 48 | 37.3 | 18.8 |
+| matmul k and v, 128 x 896 | 48 | 9.4 | 3.3 |
+| attention | 24 | 32.2 | 7.7 |
+| SiLU times up | 24 | 7.8 | 7.5 |
+| everything else | 171 | 7.8 | 7.0 |
+| total | 387 | 396.6 | 191.8 |
+
+Matrix multiplies were 88% of the time, and int8 and int4 took as long as bf16, so the kernel was limited by its own instructions, not by reading weights. Recording all 387 launches takes the CPU under 3 ms, and a pass is already one command buffer, so fewer launches had little to win.
+
+Two changes:
+
+- **The tiled matmul reads memory in wide pieces.** Each thread used to copy one value at a time into on-chip memory, with an index division for each. Now each copies 8 neighboring values with vector reads, and each on-chip row is padded by 4 floats so the simdgroups reading it do not all hit the same memory bank. This follows MLX's "steel" GEMM kernels (MIT license, credited in `src/kernels.metal`). Each matrix shape got 1.8 to 2.8 times faster.
+- **Prompt attention runs on the matrix instructions.** The old kernel gave each (head, token) pair its own simdgroup, which read every earlier key and value from memory one dot product at a time. The new one (`attention_prefill`) gives a threadgroup one head and 32 tokens, copies each block of 32 keys and then values on chip once for all of them, and does both products as 8x8 matrix multiplies, with the same online softmax. This follows MLX's steel attention kernel, which implements FlashAttention-2. It is 4.2 times faster here. A pass whose tokens are not one conversation's consecutive positions (possible in `plumb serve`) still uses the old kernel.
+
+Old and new builds taking turns for 10 rounds, same workload as above, medians ([`reports/metal-ab.json`](reports/metal-ab.json), from `harness/ab_metal.py`):
+
+| weights | prefill before | prefill after | median speedup per round | decode before | decode after |
+|---|---|---|---|---|---|
+| bf16 | 1,072 | 1,902 | 1.75x | 82.4 | 82.7 |
+| int8 | 1,333 | 2,394 | 1.81x | 119.6 | 119.5 |
+| int4 | 1,355 | 2,317 | 1.71x | 138.7 | 139.5 |
+
+Both builds generate the same tokens in every round. Decode does not change, since it uses other kernels. These prefill numbers are for the first pass, which is what `plumb generate` times; a warm pass in the profile above runs at about 2,650 tok/s in bf16.
+
+What did not help:
+
+- Bigger 64 x 64 tiles with 32 x 32 per simdgroup took 1.3 to 2 times as long as the old kernel. plumb keeps float32 values on chip and in the running sums, so a tile that size probably needs more registers than the GPU has per thread.
+- 64 x 64 tiles split eight ways were no faster than 32 x 32. Starting the next step's memory reads before the current multiplies was no faster either.
+- Under memory pressure the first pass once took 690 ms longer than its GPU time, which looked like weights being moved into GPU memory. On a quiet machine the gap is about 11 ms, so there was nothing to fix.
+
+The layer harness still passes on Metal (219 of 219 checkpoints on each of the three Qwen prompts, 273 of 273 on SmolLM2), greedy generation still matches Hugging Face on both models, and tests check the new attention against the CPU for head sizes 32 to 128 and for a prompt read in two passes. A fresh check found that the tiled kernel, old and new, read past the end of rows that are not a multiple of 32 wide (none of the real models have one, but a model trained with the default settings does, at 688). Such matrices now use the untiled kernel, and widths that are not a multiple of 16 are refused on Metal.
+
+**Quantizing the embedding.** `--quantize-embedding` stores the embedding, which is also the 151936 x 896 output layer, in int8 or int4 like the other matrices. Decode reads that whole matrix for every token, so it gets faster: 1.19 times in int8 and 1.33 times in int4 (median per round of 10, same runs as the table above). Prompt reading computes logits for the last token only, and gains 1 to 2%. The accuracy cost is in [the accuracy table](#accuracy-of-quantized-weights): almost none for int8, and 3.5% more perplexity for int4.
 
 ### Faster CPU prefill
 

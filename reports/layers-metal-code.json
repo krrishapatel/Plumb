@@ -52,31 +52,31 @@
   },
   {
    "name": "layers.0.attn_context",
-   "plumb_err": 1.1877148318262028e-05,
+   "plumb_err": 1.297512342236727e-05,
    "torch_err": 3.022359718957933e-05,
    "ok": true
   },
   {
    "name": "layers.0.attn",
-   "plumb_err": 5.294274083317683e-07,
+   "plumb_err": 9.383955100202238e-07,
    "torch_err": 2.214775146660576e-06,
    "ok": true
   },
   {
    "name": "layers.0.post_norm",
-   "plumb_err": 1.070013726988878e-06,
+   "plumb_err": 1.4660098561046215e-06,
    "torch_err": 3.5591351890130816e-06,
    "ok": true
   },
   {
    "name": "layers.0.mlp",
-   "plumb_err": 1.7456928424268927e-06,
+   "plumb_err": 1.8302639315209898e-06,
    "torch_err": 4.952168973432485e-06,
    "ok": true
   },
   {
    "name": "layers.0.out",
-   "plumb_err": 1.73928343652261e-06,
+   "plumb_err": 1.860166167375924e-06,
    "torch_err": 4.9427119285870965e-06,
    "ok": true
   },
@@ -106,31 +106,31 @@
   },
   {
    "name": "layers.1.attn_context",
-   "plumb_err": 3.5838798416535174e-06,
+   "plumb_err": 4.459813670515063e-06,
    "torch_err": 1.2511839907600503e-05,
    "ok": true
   },
   {
    "name": "layers.1.attn",
-   "plumb_err": 1.049916634618818e-06,
+   "plumb_err": 2.698325959900508e-06,
    "torch_err": 4.6152155006211735e-06,
    "ok": true
   },
   {
    "name": "layers.1.post_norm",
-   "plumb_err": 7.283456608203095e-07,
+   "plumb_err": 1.301858334528721e-06,
    "torch_err": 5.3316172434715076e-06,
    "ok": true
   },
   {
    "name": "layers.1.mlp",
-   "plumb_err": 1.3929710307403714e-06,
+   "plumb_err": 1.8503481987636095e-06,
    "torch_err": 4.003955271015946e-06,
    "ok": true
   },
   {
    "name": "layers.1.out",
-   "plumb_err": 5.878945653949616e-07,
+   "plumb_err": 9.60254882039852e-07,
    "torch_err": 2.428693554582814e-06,
    "ok": true
   },
@@ -160,19 +160,19 @@
   },
   {
    "name": "layers.2.attn_context",
-   "plumb_err": 2.042898619934669e-06,
+   "plumb_err": 3.113344918954174e-06,
    "torch_err": 9.86327359000095e-06,
    "ok": true
   },
   {
    "name": "layers.2.attn",
-   "plumb_err": 2.8041057148420614e-06,
+   "plumb_err": 1.8847541017438849e-06,
    "torch_err": 4.512868381459419e-06,
    "ok": true
   },
   {
    "name": "layers.2.post_norm",
-   "plumb_err": 2.0189903886029344e-07,
+   "plumb_err": 4.865311425167222e-07,
    "torch_err": 1.244335655291598e-06,
    "ok": true
   },
@@ -214,13 +214,13 @@
   },
   {
    "name": "layers.3.attn_context",
-   "plumb_err": 2.6722551569623003e-06,
+   "plumb_err": 2.7318188150888766e-06,
    "torch_err": 6.871055164777115e-06,
    "ok": true
   },
   {
    "name": "layers.3.attn",
-   "plumb_err": 1.861016584126438e-06,
+   "plumb_err": 1.720080520411076e-06,
    "torch_err": 7.374186559522115e-06,
    "ok": true
   },
@@ -268,7 +268,7 @@
   },
   {
    "name": "layers.4.attn_context",
-   "plumb_err": 2.3087319940848535e-06,
+   "plumb_err": 1.998952837368457e-06,
    "torch_err": 5.93042049600682e-06,
    "ok": true
   },
@@ -280,13 +280,13 @@
   },
   {
    "name": "layers.4.post_norm",
-   "plumb_err": 1.4256879855575562e-07,
+   "plumb_err": 1.7487220025715668e-07,
    "torch_err": 2.828408443901476e-07,
    "ok": true
   },
   {
    "name": "layers.4.mlp",
-   "plumb_err": 9.660964066260779e-07,
+   "plumb_err": 1.032785010652831e-06,
    "torch_err": 1.297199156703091e-06,
    "ok": true
   },
@@ -322,7 +322,7 @@
   },
   {
    "name": "layers.5.attn_context",
-   "plumb_err": 1.6026298261755134e-06,
+   "plumb_err": 1.6805097154624417e-06,
    "torch_err": 4.081536620696341e-06,
    "ok": true
   },
@@ -334,7 +334,7 @@
   },
   {
    "name": "layers.5.post_norm",
-   "plumb_err": 8.093026886876452e-08,
+   "plumb_err": 8.842598118077745e-08,
    "torch_err": 1.641498776062615e-07,
    "ok": true
   },
@@ -376,7 +376,7 @@
   },
   {
    "name": "layers.6.attn_context",
-   "plumb_err": 2.582170411546674e-06,
+   "plumb_err": 2.7876386162236583e-06,
    "torch_err": 9.128451626157583e-06,
    "ok": true
   },
@@ -388,7 +388,7 @@
   },
   {
    "name": "layers.6.post_norm",
-   "plumb_err": 9.138190896619626e-08,
+   "plumb_err": 7.733854204538413e-08,
    "torch_err": 1.2386969796818896e-07,
    "ok": true
   },
@@ -430,7 +430,7 @@
   },
   {
    "name": "layers.7.attn_context",
-   "plumb_err": 5.584981650910331e-06,
+   "plumb_err": 5.756698656364573e-06,
    "torch_err": 8.845992534173174e-06,
    "ok": true
   },
@@ -442,13 +442,13 @@
   },
   {
    "name": "layers.7.post_norm",
-   "plumb_err": 1.2344291096018746e-07,
+   "plumb_err": 1.3560982175725393e-07,
    "torch_err": 2.1953825738287803e-07,
    "ok": true
   },
   {
    "name": "layers.7.mlp",
-   "plumb_err": 2.633521057680011e-06,
+   "plumb_err": 2.3067743594602425e-06,
    "torch_err": 3.151807844379392e-06,
    "ok": true
   },
@@ -484,7 +484,7 @@
   },
   {
    "name": "layers.8.attn_context",
-   "plumb_err": 2.303061614507259e-06,
+   "plumb_err": 4.4232057696877115e-06,
    "torch_err": 9.465447534238838e-06,
    "ok": true
   },
@@ -496,13 +496,13 @@
   },
   {
    "name": "layers.8.post_norm",
-   "plumb_err": 1.2322374114999009e-07,
+   "plumb_err": 1.4851249033570513e-07,
    "torch_err": 3.0999080896217374e-07,
    "ok": true
   },
   {
    "name": "layers.8.mlp",
-   "plumb_err": 1.3904441677278324e-06,
+   "plumb_err": 1.3477594110532418e-06,
    "torch_err": 3.1367842460993112e-06,
    "ok": true
   },
@@ -538,7 +538,7 @@
   },
   {
    "name": "layers.9.attn_context",
-   "plumb_err": 2.4100185918928252e-06,
+   "plumb_err": 2.427959805987796e-06,
    "torch_err": 4.681801301492621e-06,
    "ok": true
   },
@@ -550,13 +550,13 @@
   },
   {
    "name": "layers.9.post_norm",
-   "plumb_err": 1.1040853585269174e-07,
+   "plumb_err": 1.1091666192170478e-07,
    "torch_err": 3.1377994585529396e-07,
    "ok": true
   },
   {
    "name": "layers.9.mlp",
-   "plumb_err": 6.644710693017238e-07,
+   "plumb_err": 9.59304389061679e-07,
    "torch_err": 1.0547311114953183e-06,
    "ok": true
   },
@@ -592,25 +592,25 @@
   },
   {
    "name": "layers.10.attn_context",
-   "plumb_err": 3.5166987227881946e-06,
+   "plumb_err": 3.3972000580775614e-06,
    "torch_err": 8.560608013551356e-06,
    "ok": true
   },
   {
    "name": "layers.10.attn",
-   "plumb_err": 1.146660238564181e-06,
+   "plumb_err": 1.139088320148705e-06,
    "torch_err": 2.1509835389319027e-06,
    "ok": true
   },
   {
    "name": "layers.10.post_norm",
-   "plumb_err": 2.4198595253275073e-07,
+   "plumb_err": 1.8357282897915625e-07,
    "torch_err": 5.779442740571527e-07,
    "ok": true
   },
   {
    "name": "layers.10.mlp",
-   "plumb_err": 1.8228706989372392e-06,
+   "plumb_err": 1.6740097768814543e-06,
    "torch_err": 3.4445406347583177e-06,
    "ok": true
   },
@@ -646,13 +646,13 @@
   },
   {
    "name": "layers.11.attn_context",
-   "plumb_err": 2.126357495561431e-06,
+   "plumb_err": 2.090595198030038e-06,
    "torch_err": 4.361785841818924e-06,
    "ok": true
   },
   {
    "name": "layers.11.attn",
-   "plumb_err": 1.7130835151673561e-06,
+   "plumb_err": 1.7731312710055615e-06,
    "torch_err": 2.4336565852258207e-06,
    "ok": true
   },
@@ -664,7 +664,7 @@
   },
   {
    "name": "layers.11.mlp",
-   "plumb_err": 2.141583517126846e-06,
+   "plumb_err": 1.8799138943265924e-06,
    "torch_err": 2.067193468854022e-06,
    "ok": true
   },
@@ -700,25 +700,25 @@
   },
   {
    "name": "layers.12.attn_context",
-   "plumb_err": 1.069232594250018e-06,
+   "plumb_err": 1.1806319522467545e-06,
    "torch_err": 3.3271215679925844e-06,
    "ok": true
   },
   {
    "name": "layers.12.attn",
-   "plumb_err": 8.717019958898292e-07,
+   "plumb_err": 7.068008841702687e-07,
    "torch_err": 2.649415976922911e-06,
    "ok": true
   },
   {
    "name": "layers.12.post_norm",
-   "plumb_err": 1.532954365594416e-07,
+   "plumb_err": 1.505381996348996e-07,
    "torch_err": 3.109088101893923e-07,
    "ok": true
   },
   {
    "name": "layers.12.mlp",
-   "plumb_err": 1.5687328755270013e-06,
+   "plumb_err": 1.2581524587061712e-06,
    "torch_err": 1.9679738922803567e-06,
    "ok": true
   },
@@ -754,25 +754,25 @@
   },
   {
    "name": "layers.13.attn_context",
-   "plumb_err": 4.162244996132617e-06,
+   "plumb_err": 4.38871115722676e-06,
    "torch_err": 7.75854943103852e-06,
    "ok": true
   },
   {
    "name": "layers.13.attn",
-   "plumb_err": 2.3984460024765966e-06,
+   "plumb_err": 2.3904791539581526e-06,
    "torch_err": 3.579651542984714e-06,
    "ok": true
   },
   {
    "name": "layers.13.post_norm",
-   "plumb_err": 2.815307294788461e-07,
+   "plumb_err": 2.838393932864758e-07,
    "torch_err": 3.51935957393554e-07,
    "ok": true
   },
   {
    "name": "layers.13.mlp",
-   "plumb_err": 1.9888151081359645e-06,
+   "plumb_err": 2.2128329918556394e-06,
    "torch_err": 1.4147185882095001e-06,
    "ok": true
   },
@@ -820,13 +820,13 @@
   },
   {
    "name": "layers.14.post_norm",
-   "plumb_err": 1.739621240078771e-07,
+   "plumb_err": 2.042182750304317e-07,
    "torch_err": 3.905794041093415e-07,
    "ok": true
   },
   {
    "name": "layers.14.mlp",
-   "plumb_err": 9.9032339406581e-07,
+   "plumb_err": 1.0354277238888882e-06,
    "torch_err": 1.404413878214019e-06,
    "ok": true
   },
@@ -862,25 +862,25 @@
   },
   {
    "name": "layers.15.attn_context",
-   "plumb_err": 3.2845336257817686e-06,
+   "plumb_err": 3.0897887958294216e-06,
    "torch_err": 6.134628674524626e-06,
    "ok": true
   },
   {
    "name": "layers.15.attn",
-   "plumb_err": 2.883618613762823e-06,
+   "plumb_err": 3.037969836269494e-06,
    "torch_err": 5.1016094772800096e-06,
    "ok": true
   },
   {
    "name": "layers.15.post_norm",
-   "plumb_err": 3.6469524274534736e-07,
+   "plumb_err": 3.6613147487194123e-07,
    "torch_err": 7.107553736481393e-07,
    "ok": true
   },
   {
    "name": "layers.15.mlp",
-   "plumb_err": 1.4685268767358333e-06,
+   "plumb_err": 1.2594663071043822e-06,
    "torch_err": 1.4973969459065703e-06,
    "ok": true
   },
@@ -916,25 +916,25 @@
   },
   {
    "name": "layers.16.attn_context",
-   "plumb_err": 6.046376710155777e-07,
+   "plumb_err": 6.22636717124782e-07,
    "torch_err": 2.6343576571876053e-06,
    "ok": true
   },
   {
    "name": "layers.16.attn",
-   "plumb_err": 1.3822581566571177e-06,
+   "plumb_err": 1.4647458422989266e-06,
    "torch_err": 4.303845312409874e-06,
    "ok": true
   },
   {
    "name": "layers.16.post_norm",
-   "plumb_err": 1.3311402393155086e-07,
+   "plumb_err": 1.4239620033644756e-07,
    "torch_err": 3.9214249307435065e-07,
    "ok": true
   },
   {
    "name": "layers.16.mlp",
-   "plumb_err": 1.3513037958511233e-06,
+   "plumb_err": 1.1786568134669144e-06,
    "torch_err": 2.1282152165800638e-06,
    "ok": true
   },
@@ -970,7 +970,7 @@
   },
   {
    "name": "layers.17.attn_context",
-   "plumb_err": 1.442628656413229e-06,
+   "plumb_err": 1.697874715035053e-06,
    "torch_err": 3.6303867586955238e-06,
    "ok": true
   },
@@ -988,7 +988,7 @@
   },
   {
    "name": "layers.17.mlp",
-   "plumb_err": 1.9933644493287898e-06,
+   "plumb_err": 1.5204347787302862e-06,
    "torch_err": 1.547509041906251e-06,
    "ok": true
   },
@@ -1024,13 +1024,13 @@
   },
   {
    "name": "layers.18.attn_context",
-   "plumb_err": 1.0792538379215409e-06,
+   "plumb_err": 1.1338669972967846e-06,
    "torch_err": 4.873502926957944e-06,
    "ok": true
   },
   {
    "name": "layers.18.attn",
-   "plumb_err": 1.4201680926581644e-06,
+   "plumb_err": 1.5892255308725382e-06,
    "torch_err": 4.2522533511907525e-06,
    "ok": true
   },
@@ -1042,7 +1042,7 @@
   },
   {
    "name": "layers.18.mlp",
-   "plumb_err": 1.5378753793066637e-06,
+   "plumb_err": 1.4807720417749578e-06,
    "torch_err": 1.4959690157667403e-06,
    "ok": true
   },
@@ -1078,13 +1078,13 @@
   },
   {
    "name": "layers.19.attn_context",
-   "plumb_err": 2.066607932327959e-06,
+   "plumb_err": 2.0602285371544906e-06,
    "torch_err": 4.778189862351002e-06,
    "ok": true
   },
   {
    "name": "layers.19.attn",
-   "plumb_err": 2.5390413506626678e-06,
+   "plumb_err": 2.5929864622130184e-06,
    "torch_err": 2.778508814160004e-06,
    "ok": true
   },
@@ -1132,25 +1132,25 @@
   },
   {
    "name": "layers.20.attn_context",
-   "plumb_err": 7.954639591309499e-07,
+   "plumb_err": 8.527311588687524e-07,
    "torch_err": 2.6979448564420048e-06,
    "ok": true
   },
   {
    "name": "layers.20.attn",
-   "plumb_err": 5.836339843165344e-07,
+   "plumb_err": 4.848055720992424e-07,
    "torch_err": 1.33784707182423e-06,
    "ok": true
   },
   {
    "name": "layers.20.post_norm",
-   "plumb_err": 1.137444704212968e-07,
+   "plumb_err": 1.1039904482067042e-07,
    "torch_err": 1.1091372568230525e-07,
    "ok": true
   },
   {
    "name": "layers.20.mlp",
-   "plumb_err": 1.8355191853921827e-06,
+   "plumb_err": 1.623056752240064e-06,
    "torch_err": 9.431769661532836e-07,
    "ok": true
   },
@@ -1186,19 +1186,19 @@
   },
   {
    "name": "layers.21.attn_context",
-   "plumb_err": 7.396867261791287e-07,
+   "plumb_err": 7.98372893558511e-07,
    "torch_err": 9.844693374714927e-07,
    "ok": true
   },
   {
    "name": "layers.21.attn",
-   "plumb_err": 1.0598711246310826e-06,
+   "plumb_err": 9.847978819621334e-07,
    "torch_err": 1.0354848326791835e-06,
    "ok": true
   },
   {
    "name": "layers.21.post_norm",
-   "plumb_err": 2.694781639450975e-08,
+   "plumb_err": 3.43816967792021e-08,
    "torch_err": 3.2123945998304326e-08,
    "ok": true
   },
@@ -1240,19 +1240,19 @@
   },
   {
    "name": "layers.22.attn_context",
-   "plumb_err": 1.1472375563632989e-06,
+   "plumb_err": 1.1571611688416882e-06,
    "torch_err": 2.343071738421563e-06,
    "ok": true
   },
   {
    "name": "layers.22.attn",
-   "plumb_err": 9.462851000108106e-07,
+   "plumb_err": 1.0465920551391683e-06,
    "torch_err": 1.9553026403392862e-06,
    "ok": true
   },
   {
    "name": "layers.22.post_norm",
-   "plumb_err": 1.5944827056878047e-07,
+   "plumb_err": 1.5184452356188776e-07,
    "torch_err": 2.608315639940166e-07,
    "ok": true
   },
@@ -1294,13 +1294,13 @@
   },
   {
    "name": "layers.23.attn_context",
-   "plumb_err": 1.0188260091220622e-06,
+   "plumb_err": 9.461868180254091e-07,
    "torch_err": 2.7700511507622128e-06,
    "ok": true
   },
   {
    "name": "layers.23.attn",
-   "plumb_err": 1.5839802406653644e-06,
+   "plumb_err": 1.3312818715150043e-06,
    "torch_err": 1.5839802406653644e-06,
    "ok": true
   },
@@ -1368,121 +1368,121 @@
   },
   {
    "name": "layers.0.attn_context",
-   "plumb_err": 1.1877148318262028e-05,
+   "plumb_err": 1.297512342236727e-05,
    "torch_err": 3.022359718957933e-05,
    "ok": true
   },
   {
    "name": "layers.0.attn",
-   "plumb_err": 5.294274083317683e-07,
+   "plumb_err": 9.383955100202238e-07,
    "torch_err": 2.214775146660576e-06,
    "ok": true
   },
   {
    "name": "layers.0.post_norm",
-   "plumb_err": 1.070013726988878e-06,
+   "plumb_err": 1.4660098561046215e-06,
    "torch_err": 3.5591351890130816e-06,
    "ok": true
   },
   {
    "name": "layers.0.mlp",
-   "plumb_err": 1.7456928424268927e-06,
+   "plumb_err": 1.8302639315209898e-06,
    "torch_err": 4.952168973432485e-06,
    "ok": true
   },
   {
    "name": "layers.0.out",
-   "plumb_err": 1.73928343652261e-06,
+   "plumb_err": 1.860166167375924e-06,
    "torch_err": 4.9427119285870965e-06,
    "ok": true
   },
   {
    "name": "layers.1.input_norm",
-   "plumb_err": 5.3442287059010515e-06,
+   "plumb_err": 6.147003316630996e-06,
    "torch_err": 1.2694158608378444e-05,
    "ok": true
   },
   {
    "name": "layers.1.q_proj",
-   "plumb_err": 2.005596050513441e-06,
+   "plumb_err": 2.7730971001193404e-06,
    "torch_err": 5.093783646966348e-06,
    "ok": true
   },
   {
    "name": "layers.1.k_proj",
-   "plumb_err": 1.562761813608508e-07,
+   "plumb_err": 2.810121189464546e-07,
    "torch_err": 2.099892397708051e-06,
    "ok": true
   },
   {
    "name": "layers.1.v_proj",
-   "plumb_err": 1.1416404827288768e-06,
+   "plumb_err": 1.2577561529209578e-06,
    "torch_err": 3.3361190329706855e-06,
    "ok": true
   },
   {
    "name": "layers.1.attn_context",
-   "plumb_err": 3.7307051000920225e-06,
+   "plumb_err": 4.600816173657922e-06,
    "torch_err": 1.1694431221545465e-05,
    "ok": true
   },
   {
    "name": "layers.1.attn",
-   "plumb_err": 1.6824457943199316e-06,
+   "plumb_err": 2.6216557587246156e-06,
    "torch_err": 4.649425342895584e-06,
    "ok": true
   },
   {
    "name": "layers.1.post_norm",
-   "plumb_err": 1.9039474182765829e-06,
+   "plumb_err": 1.9375511597118624e-06,
    "torch_err": 5.896089540547068e-06,
    "ok": true
   },
   {
    "name": "layers.1.mlp",
-   "plumb_err": 3.0301797570049835e-06,
+   "plumb_err": 2.1440084088204337e-06,
    "torch_err": 8.128945556461858e-06,
    "ok": true
   },
   {
    "name": "layers.1.out",
-   "plumb_err": 1.1356237018124203e-06,
+   "plumb_err": 1.4425191364144146e-06,
    "torch_err": 2.7478418494224944e-06,
    "ok": true
   },
   {
    "name": "layers.2.input_norm",
-   "plumb_err": 1.398379523216814e-06,
+   "plumb_err": 1.811084488354032e-06,
    "torch_err": 2.563157540245754e-06,
    "ok": true
   },
   {
    "name": "layers.2.q_proj",
-   "plumb_err": 1.6156027465604256e-06,
+   "plumb_err": 2.098499414806894e-06,
    "torch_err": 3.7188513786329357e-06,
    "ok": true
   },
   {
    "name": "layers.2.k_proj",
-   "plumb_err": 1.7647306466288567e-07,
+   "plumb_err": 2.0778082036424488e-07,
    "torch_err": 1.5489094031154536e-06,
    "ok": true
   },
   {
    "name": "layers.2.v_proj",
-   "plumb_err": 1.9261934493147843e-06,
+   "plumb_err": 2.4308111342060793e-06,
    "torch_err": 6.197525251340351e-06,
    "ok": true
   },
   {
    "name": "layers.2.attn_context",
-   "plumb_err": 2.146470684477435e-06,
+   "plumb_err": 3.7715170740542716e-06,
    "torch_err": 1.008844586003e-05,
    "ok": true
   },
   {
    "name": "layers.2.attn",
-   "plumb_err": 2.0657848084428654e-06,
+   "plumb_err": 3.202242327912215e-06,
    "torch_err": 8.637836820318484e-06,
    "ok": true
   },
@@ -1506,37 +1506,37 @@
   },
   {
    "name": "layers.3.input_norm",
-   "plumb_err": 1.3447696816495684e-06,
+   "plumb_err": 1.0707261833826395e-06,
    "torch_err": 2.0115278710866973e-06,
    "ok": true
   },
   {
    "name": "layers.3.q_proj",
-   "plumb_err": 8.894474726125922e-07,
+   "plumb_err": 1.4957858742751427e-06,
    "torch_err": 2.7545249769933427e-06,
    "ok": true
   },
   {
    "name": "layers.3.k_proj",
-   "plumb_err": 4.95670727167643e-07,
+   "plumb_err": 9.305030615673559e-07,
    "torch_err": 1.7649392137574214e-06,
    "ok": true
   },
   {
    "name": "layers.3.v_proj",
-   "plumb_err": 1.8726471599770368e-06,
+   "plumb_err": 2.063477716382801e-06,
    "torch_err": 5.7187678394971915e-06,
    "ok": true
   },
   {
    "name": "layers.3.attn_context",
-   "plumb_err": 2.6378028268259484e-06,
+   "plumb_err": 5.437294758775038e-06,
    "torch_err": 1.0857587648293487e-05,
    "ok": true
   },
   {
    "name": "layers.3.attn",
-   "plumb_err": 2.0509026475550604e-06,
+   "plumb_err": 2.2587470870408663e-06,
    "torch_err": 7.644329376339671e-06,
    "ok": true
   },
@@ -1560,49 +1560,49 @@
   },
   {
    "name": "layers.4.input_norm",
-   "plumb_err": 1.080764287577367e-06,
+   "plumb_err": 6.209505671840605e-07,
    "torch_err": 2.0508779478538383e-06,
    "ok": true
   },
   {
    "name": "layers.4.q_proj",
-   "plumb_err": 6.504032703681677e-07,
+   "plumb_err": 6.199936789844312e-07,
    "torch_err": 2.7567981595906117e-06,
    "ok": true
   },
   {
    "name": "layers.4.k_proj",
-   "plumb_err": 8.81736634844678e-07,
+   "plumb_err": 5.533977967444559e-07,
    "torch_err": 2.7646796601448226e-06,
    "ok": true
   },
   {
    "name": "layers.4.v_proj",
-   "plumb_err": 2.3113812431217917e-06,
+   "plumb_err": 3.299566543305054e-06,
    "torch_err": 9.005945218093765e-06,
    "ok": true
   },
   {
    "name": "layers.4.attn_context",
-   "plumb_err": 2.3061517779165954e-06,
+   "plumb_err": 3.4716363147019474e-06,
    "torch_err": 9.518972832508617e-06,
    "ok": true
   },
   {
    "name": "layers.4.attn",
-   "plumb_err": 1.2671181372945065e-06,
+   "plumb_err": 2.285750771143694e-06,
    "torch_err": 5.436509490171383e-06,
    "ok": true
   },
   {
    "name": "layers.4.post_norm",
-   "plumb_err": 3.6042004742287385e-07,
+   "plumb_err": 4.3332068009726675e-07,
    "torch_err": 1.1545010346054387e-06,
    "ok": true
   },
   {
    "name": "layers.4.mlp",
-   "plumb_err": 1.9702280260250324e-06,
+   "plumb_err": 1.3598995711065755e-06,
    "torch_err": 5.17313207081266e-06,
    "ok": true
   },
@@ -1614,43 +1614,43 @@
   },
   {
    "name": "layers.5.input_norm",
-   "plumb_err": 1.232420530193347e-06,
+   "plumb_err": 9.642061953109961e-07,
    "torch_err": 2.0456662318044375e-06,
    "ok": true
   },
   {
    "name": "layers.5.q_proj",
-   "plumb_err": 8.585262096858513e-07,
+   "plumb_err": 8.139708511604496e-07,
    "torch_err": 2.6934640813026455e-06,
    "ok": true
   },
   {
    "name": "layers.5.k_proj",
-   "plumb_err": 1.0874009935813776e-06,
+   "plumb_err": 1.2935099394852814e-06,
    "torch_err": 3.3386175296898665e-06,
    "ok": true
   },
   {
    "name": "layers.5.v_proj",
-   "plumb_err": 3.396865447801104e-06,
+   "plumb_err": 3.5271070170452663e-06,
    "torch_err": 8.108446206119809e-06,
    "ok": true
   },
   {
    "name": "layers.5.attn_context",
-   "plumb_err": 3.361251136656484e-06,
+   "plumb_err": 4.7165553483145365e-06,
    "torch_err": 1.0857086988659109e-05,
    "ok": true
   },
   {
    "name": "layers.5.attn",
-   "plumb_err": 1.707863860574369e-06,
+   "plumb_err": 2.326461815829605e-06,
    "torch_err": 4.304960239244193e-06,
    "ok": true
   },
   {
    "name": "layers.5.post_norm",
-   "plumb_err": 2.9420670824650724e-07,
+   "plumb_err": 2.918642981490032e-07,
    "torch_err": 7.556614974548028e-07,
    "ok": true
   },
@@ -1668,49 +1668,49 @@
   },
   {
    "name": "layers.6.input_norm",
-   "plumb_err": 5.007916500707998e-07,
+   "plumb_err": 4.750712329976772e-07,
    "torch_err": 1.3525913449042146e-06,
    "ok": true
   },
   {
    "name": "layers.6.q_proj",
-   "plumb_err": 7.026206447867982e-07,
+   "plumb_err": 1.0879417112525524e-06,
    "torch_err": 2.3463987485503213e-06,
    "ok": true
   },
   {
    "name": "layers.6.k_proj",
-   "plumb_err": 1.0945512965103731e-06,
+   "plumb_err": 1.2652184164962413e-06,
    "torch_err": 2.642510547262275e-06,
    "ok": true
   },
   {
    "name": "layers.6.v_proj",
-   "plumb_err": 2.8004302050636995e-06,
+   "plumb_err": 2.919767722193292e-06,
    "torch_err": 6.122802488870929e-06,
    "ok": true
   },
   {
    "name": "layers.6.attn_context",
-   "plumb_err": 3.764683750908969e-06,
+   "plumb_err": 8.726492525709989e-06,
    "torch_err": 1.02830955901618e-05,
    "ok": true
   },
   {
    "name": "layers.6.attn",
-   "plumb_err": 3.2811876597750617e-06,
+   "plumb_err": 2.5225464888442027e-06,
    "torch_err": 5.1768490551709515e-06,
    "ok": true
   },
   {
    "name": "layers.6.post_norm",
-   "plumb_err": 3.2199719936950415e-07,
+   "plumb_err": 3.117547437235557e-07,
    "torch_err": 8.518042214931341e-07,
    "ok": true
   },
   {
    "name": "layers.6.mlp",
-   "plumb_err": 1.4346284305878114e-06,
+   "plumb_err": 1.9261060022380807e-06,
    "torch_err": 4.9735340734615476e-06,
    "ok": true
   },
@@ -1722,49 +1722,49 @@
   },
   {
    "name": "layers.7.input_norm",
-   "plumb_err": 1.0699237842929377e-06,
+   "plumb_err": 1.2357682872017155e-06,
    "torch_err": 2.0353525751515554e-06,
    "ok": true
   },
   {
    "name": "layers.7.q_proj",
-   "plumb_err": 3.791884977177977e-07,
+   "plumb_err": 4.964798404971415e-07,
    "torch_err": 1.5970146771478067e-06,
    "ok": true
   },
   {
    "name": "layers.7.k_proj",
-   "plumb_err": 8.774173873536455e-07,
+   "plumb_err": 8.595031130520196e-07,
    "torch_err": 2.1168547734727115e-06,
    "ok": true
   },
   {
    "name": "layers.7.v_proj",
-   "plumb_err": 1.7684564699268847e-06,
+   "plumb_err": 2.1919484286666006e-06,
    "torch_err": 5.711895756901196e-06,
    "ok": true
   },
   {
    "name": "layers.7.attn_context",
-   "plumb_err": 4.762378629218698e-06,
+   "plumb_err": 5.527742649092251e-06,
    "torch_err": 7.586734494175403e-06,
    "ok": true
   },
   {
    "name": "layers.7.attn",
-   "plumb_err": 3.1535067196144986e-06,
+   "plumb_err": 3.3247521302917496e-06,
    "torch_err": 3.6470661005404414e-06,
    "ok": true
   },
   {
    "name": "layers.7.post_norm",
-   "plumb_err": 3.7234937576830354e-07,
+   "plumb_err": 4.223143635379032e-07,
    "torch_err": 6.734022041907399e-07,
    "ok": true
   },
   {
    "name": "layers.7.mlp",
-   "plumb_err": 3.858821176004144e-06,
+   "plumb_err": 3.4273071485747537e-06,
    "torch_err": 7.27994275838894e-06,
    "ok": true
   },
@@ -1776,49 +1776,49 @@
   },
   {
    "name": "layers.8.input_norm",
-   "plumb_err": 6.37086427277511e-07,
+   "plumb_err": 7.842099958181112e-07,
    "torch_err": 1.3537485191613504e-06,
    "ok": true
   },
   {
    "name": "layers.8.q_proj",
-   "plumb_err": 2.5540144370203044e-06,
+   "plumb_err": 2.754673900864263e-06,
    "torch_err": 3.932441880588619e-06,
    "ok": true
   },
   {
    "name": "layers.8.k_proj",
-   "plumb_err": 5.640962466607608e-08,
+   "plumb_err": 7.060768543417521e-08,
    "torch_err": 1.3792104403950814e-06,
    "ok": true
   },
   {
    "name": "layers.8.v_proj",
-   "plumb_err": 2.951557989252786e-06,
+   "plumb_err": 3.5259450966981327e-06,
    "torch_err": 7.166642088076775e-06,
    "ok": true
   },
   {
    "name": "layers.8.attn_context",
-   "plumb_err": 2.9560990475842003e-06,
+   "plumb_err": 3.526785851302204e-06,
    "torch_err": 1.076788143181114e-05,
    "ok": true
   },
   {
    "name": "layers.8.attn",
-   "plumb_err": 2.935759071138343e-06,
+   "plumb_err": 3.373474415302748e-06,
    "torch_err": 6.883101040271271e-06,
    "ok": true
   },
   {
    "name": "layers.8.post_norm",
-   "plumb_err": 3.5525598733339484e-07,
+   "plumb_err": 3.466091033355117e-07,
    "torch_err": 7.869567506898506e-07,
    "ok": true
   },
   {
    "name": "layers.8.mlp",
-   "plumb_err": 2.4364042579401275e-06,
+   "plumb_err": 2.813826353545306e-06,
    "torch_err": 6.021236865289584e-06,
    "ok": true
   },
@@ -1830,49 +1830,49 @@
   },
   {
    "name": "layers.9.input_norm",
-   "plumb_err": 1.6059402670976494e-06,
+   "plumb_err": 1.8107050998551372e-06,
    "torch_err": 4.340507942686189e-06,
    "ok": true
   },
   {
    "name": "layers.9.q_proj",
-   "plumb_err": 1.0666967760264766e-06,
+   "plumb_err": 7.406634055668697e-07,
    "torch_err": 2.390547898322363e-06,
    "ok": true
   },
   {
    "name": "layers.9.k_proj",
-   "plumb_err": 1.4605188824285662e-06,
+   "plumb_err": 2.392382515729029e-06,
    "torch_err": 3.923249703983516e-06,
    "ok": true
   },
   {
    "name": "layers.9.v_proj",
-   "plumb_err": 2.108185704017128e-06,
+   "plumb_err": 2.997894160208436e-06,
    "torch_err": 6.078171059137837e-06,
    "ok": true
   },
   {
    "name": "layers.9.attn_context",
-   "plumb_err": 2.590590125622627e-06,
+   "plumb_err": 3.3669805245718732e-06,
    "torch_err": 1.054057267537666e-05,
    "ok": true
   },
   {
    "name": "layers.9.attn",
-   "plumb_err": 1.9625285577791305e-06,
+   "plumb_err": 1.7006728917209795e-06,
    "torch_err": 2.0807953967517276e-06,
    "ok": true
   },
   {
    "name": "layers.9.post_norm",
-   "plumb_err": 3.7993009618496253e-07,
+   "plumb_err": 3.745100847821567e-07,
    "torch_err": 6.917289552830926e-07,
    "ok": true
   },
   {
    "name": "layers.9.mlp",
-   "plumb_err": 2.03296761987255e-06,
+   "plumb_err": 1.1349476806666654e-06,
    "torch_err": 2.252071807228269e-06,
    "ok": true
   },
@@ -1884,49 +1884,49 @@
   },
   {
    "name": "layers.10.input_norm",
-   "plumb_err": 7.572051231979566e-07,
+   "plumb_err": 8.070631875336007e-07,
    "torch_err": 1.8281290256402858e-06,
    "ok": true
   },
   {
    "name": "layers.10.q_proj",
-   "plumb_err": 5.890725522537031e-07,
+   "plumb_err": 5.252089640380772e-07,
    "torch_err": 1.8954942509227664e-06,
    "ok": true
   },
   {
    "name": "layers.10.k_proj",
-   "plumb_err": 9.316634053012745e-07,
+   "plumb_err": 1.1254175719285755e-06,
    "torch_err": 1.8468268820085296e-06,
    "ok": true
   },
   {
    "name": "layers.10.v_proj",
-   "plumb_err": 5.292867412577567e-06,
+   "plumb_err": 4.013598458131264e-06,
    "torch_err": 7.2951259505025245e-06,
    "ok": true
   },
   {
    "name": "layers.10.attn_context",
-   "plumb_err": 3.95273317051423e-06,
+   "plumb_err": 5.161880881211656e-06,
    "torch_err": 7.64990956000666e-06,
    "ok": true
   },
   {
    "name": "layers.10.attn",
-   "plumb_err": 9.211702377148423e-07,
+   "plumb_err": 1.090841127196875e-06,
    "torch_err": 2.204922667938162e-06,
    "ok": true
   },
   {
    "name": "layers.10.post_norm",
-   "plumb_err": 5.598568815706844e-07,
+   "plumb_err": 5.016805039920437e-07,
    "torch_err": 1.2578944971893882e-06,
    "ok": true
   },
   {
    "name": "layers.10.mlp",
-   "plumb_err": 2.348796466021168e-06,
+   "plumb_err": 2.766478720450983e-06,
    "torch_err": 5.08201077737195e-06,
    "ok": true
   },
@@ -1938,49 +1938,49 @@
   },
   {
    "name": "layers.11.input_norm",
-   "plumb_err": 1.640748144317791e-06,
+   "plumb_err": 1.4444260453580938e-06,
    "torch_err": 2.9792601255784846e-06,
    "ok": true
   },
   {
    "name": "layers.11.q_proj",
-   "plumb_err": 7.578784726024896e-07,
+   "plumb_err": 6.622712578014396e-07,
    "torch_err": 1.9115666444854013e-06,
    "ok": true
   },
   {
    "name": "layers.11.k_proj",
-   "plumb_err": 2.0591003364063093e-06,
+   "plumb_err": 2.3584483374259894e-06,
    "torch_err": 4.958863550656449e-06,
    "ok": true
   },
   {
    "name": "layers.11.v_proj",
-   "plumb_err": 2.064281388994526e-06,
+   "plumb_err": 3.2648422048574953e-06,
    "torch_err": 4.729111870385088e-06,
    "ok": true
   },
   {
    "name": "layers.11.attn_context",
-   "plumb_err": 3.1193012741397055e-06,
+   "plumb_err": 3.0699749045994747e-06,
    "torch_err": 7.035789946710107e-06,
    "ok": true
   },
   {
    "name": "layers.11.attn",
-   "plumb_err": 2.1108364006716117e-06,
+   "plumb_err": 1.591586602963924e-06,
    "torch_err": 5.383071585053516e-06,
    "ok": true
   },
   {
    "name": "layers.11.post_norm",
-   "plumb_err": 5.380844223476356e-07,
+   "plumb_err": 5.10867250519126e-07,
    "torch_err": 1.3542965406506058e-06,
    "ok": true
   },
   {
    "name": "layers.11.mlp",
-   "plumb_err": 2.9166555644086097e-06,
+   "plumb_err": 4.842073636265752e-06,
    "torch_err": 9.40666001714742e-06,
    "ok": true
   },
@@ -1992,49 +1992,49 @@
   },
   {
    "name": "layers.12.input_norm",
-   "plumb_err": 7.108322519766975e-07,
+   "plumb_err": 7.012686469180872e-07,
    "torch_err": 1.2095004267724442e-06,
    "ok": true
   },
   {
    "name": "layers.12.q_proj",
-   "plumb_err": 5.384889040469404e-07,
+   "plumb_err": 6.611361566560925e-07,
    "torch_err": 1.7044801119115765e-06,
    "ok": true
   },
   {
    "name": "layers.12.k_proj",
-   "plumb_err": 1.4299697150894336e-06,
+   "plumb_err": 1.5294462521808197e-06,
    "torch_err": 3.3765737347984397e-06,
    "ok": true
   },
   {
    "name": "layers.12.v_proj",
-   "plumb_err": 4.729187108236866e-06,
+   "plumb_err": 4.974022408983262e-06,
    "torch_err": 9.920826190514289e-06,
    "ok": true
   },
   {
    "name": "layers.12.attn_context",
-   "plumb_err": 4.999423643736802e-06,
+   "plumb_err": 5.1408778119907264e-06,
    "torch_err": 1.0007576879430907e-05,
    "ok": true
   },
   {
    "name": "layers.12.attn",
-   "plumb_err": 5.253565644127215e-06,
+   "plumb_err": 2.9703508914776938e-06,
    "torch_err": 4.061836522180539e-06,
    "ok": true
   },
   {
    "name": "layers.12.post_norm",
-   "plumb_err": 6.054129277333965e-07,
+   "plumb_err": 6.723756345517543e-07,
    "torch_err": 1.1878575516519762e-06,
    "ok": true
   },
   {
    "name": "layers.12.mlp",
-   "plumb_err": 4.382700286903864e-06,
+   "plumb_err": 2.607955047927691e-06,
    "torch_err": 7.2965712566915555e-06,
    "ok": true
   },
@@ -2046,49 +2046,49 @@
   },
   {
    "name": "layers.13.input_norm",
-   "plumb_err": 8.684431883202603e-07,
+   "plumb_err": 8.352365948444214e-07,
    "torch_err": 1.8780479516290688e-06,
    "ok": true
   },
   {
    "name": "layers.13.q_proj",
-   "plumb_err": 9.544006864606784e-07,
+   "plumb_err": 9.924221349835222e-07,
    "torch_err": 1.6768749332938336e-06,
    "ok": true
   },
   {
    "name": "layers.13.k_proj",
-   "plumb_err": 2.2894801885601026e-06,
+   "plumb_err": 2.502023959923529e-06,
    "torch_err": 3.597989940885263e-06,
    "ok": true
   },
   {
    "name": "layers.13.v_proj",
-   "plumb_err": 4.269447924894882e-06,
+   "plumb_err": 3.828268268321591e-06,
    "torch_err": 7.272977983665549e-06,
    "ok": true
   },
   {
    "name": "layers.13.attn_context",
-   "plumb_err": 4.999906927633938e-06,
+   "plumb_err": 5.553124994909984e-06,
    "torch_err": 7.608791118355686e-06,
    "ok": true
   },
   {
    "name": "layers.13.attn",
-   "plumb_err": 3.4827340858368787e-06,
+   "plumb_err": 3.1952918670447385e-06,
    "torch_err": 2.399941242713342e-06,
    "ok": true
   },
   {
    "name": "layers.13.post_norm",
-   "plumb_err": 6.559851772147885e-07,
+   "plumb_err": 6.183611717248229e-07,
    "torch_err": 1.584428756601878e-06,
    "ok": true
   },
   {
    "name": "layers.13.mlp",
-   "plumb_err": 1.9187588265787684e-06,
+   "plumb_err": 2.216354816913921e-06,
    "torch_err": 5.235378456185312e-06,
    "ok": true
   },
@@ -2100,49 +2100,49 @@
   },
   {
    "name": "layers.14.input_norm",
-   "plumb_err": 7.733633051585378e-07,
+   "plumb_err": 6.522591789816222e-07,
    "torch_err": 1.5605643171035711e-06,
    "ok": true
   },
   {
    "name": "layers.14.q_proj",
-   "plumb_err": 7.73345848844185e-07,
+   "plumb_err": 7.94830630080117e-07,
    "torch_err": 2.065543160291726e-06,
    "ok": true
   },
   {
    "name": "layers.14.k_proj",
-   "plumb_err": 1.0186942725222336e-06,
+   "plumb_err": 1.1184443280286558e-06,
    "torch_err": 2.116711006839746e-06,
    "ok": true
   },
   {
    "name": "layers.14.v_proj",
-   "plumb_err": 3.498257039516852e-06,
+   "plumb_err": 4.389705786379317e-06,
    "torch_err": 7.611824091483368e-06,
    "ok": true
   },
   {
    "name": "layers.14.attn_context",
-   "plumb_err": 3.5456209182706684e-06,
+   "plumb_err": 4.196994442373108e-06,
    "torch_err": 7.3756304204219266e-06,
    "ok": true
   },
   {
    "name": "layers.14.attn",
-   "plumb_err": 1.1502889096959258e-06,
+   "plumb_err": 2.0353404553810315e-06,
    "torch_err": 3.7616284182282937e-06,
    "ok": true
   },
   {
    "name": "layers.14.post_norm",
-   "plumb_err": 7.029827589146675e-07,
+   "plumb_err": 9.031342892142622e-07,
    "torch_err": 1.5438802744079967e-06,
    "ok": true
   },
   {
    "name": "layers.14.mlp",
-   "plumb_err": 1.778160340722304e-06,
+   "plumb_err": 1.784163023529877e-06,
    "torch_err": 2.4945453528567287e-06,
    "ok": true
   },
@@ -2154,49 +2154,49 @@
   },
   {
    "name": "layers.15.input_norm",
-   "plumb_err": 6.755375995064243e-07,
+   "plumb_err": 7.482301665063974e-07,
    "torch_err": 1.5532422326004793e-06,
    "ok": true
   },
   {
    "name": "layers.15.q_proj",
-   "plumb_err": 1.0514313664389622e-06,
+   "plumb_err": 9.801751680620516e-07,
    "torch_err": 1.5287754493709696e-06,
    "ok": true
   },
   {
    "name": "layers.15.k_proj",
-   "plumb_err": 1.3209229068297276e-06,
+   "plumb_err": 1.7684010169611977e-06,
    "torch_err": 2.722341498286751e-06,
    "ok": true
   },
   {
    "name": "layers.15.v_proj",
-   "plumb_err": 4.032195856875179e-06,
+   "plumb_err": 4.949704659882794e-06,
    "torch_err": 8.187134323942348e-06,
    "ok": true
   },
   {
    "name": "layers.15.attn_context",
-   "plumb_err": 5.296896868622687e-06,
+   "plumb_err": 5.6264240634157405e-06,
    "torch_err": 8.005714033248544e-06,
    "ok": true
   },
   {
    "name": "layers.15.attn",
-   "plumb_err": 4.646457060056906e-06,
+   "plumb_err": 3.6162639872520375e-06,
    "torch_err": 5.364827319216537e-06,
    "ok": true
   },
   {
    "name": "layers.15.post_norm",
-   "plumb_err": 1.099004823269626e-06,
+   "plumb_err": 7.81058936244909e-07,
    "torch_err": 1.311387648989694e-06,
    "ok": true
   },
   {
    "name": "layers.15.mlp",
-   "plumb_err": 4.858292929465641e-06,
+   "plumb_err": 3.534242655133119e-06,
    "torch_err": 4.370484933658922e-06,
    "ok": true
   },
@@ -2208,13 +2208,13 @@
   },
   {
    "name": "layers.16.input_norm",
-   "plumb_err": 1.8953212784547233e-06,
+   "plumb_err": 1.481860947106157e-06,
    "torch_err": 2.431863731563123e-06,
    "ok": true
   },
   {
    "name": "layers.16.q_proj",
-   "plumb_err": 1.4363280889395617e-06,
+   "plumb_err": 1.140212449267532e-06,
    "torch_err": 2.1027377468959365e-06,
    "ok": true
   },
@@ -2226,31 +2226,31 @@
   },
   {
    "name": "layers.16.v_proj",
-   "plumb_err": 1.6608936676545257e-06,
+   "plumb_err": 2.652549590099101e-06,
    "torch_err": 5.148649531480075e-06,
    "ok": true
   },
   {
    "name": "layers.16.attn_context",
-   "plumb_err": 2.0265623136427144e-06,
+   "plumb_err": 2.2577561871627987e-06,
    "torch_err": 3.1168842488276878e-06,
    "ok": true
   },
   {
    "name": "layers.16.attn",
-   "plumb_err": 5.0039840911162365e-06,
+   "plumb_err": 3.3487705286102337e-06,
    "torch_err": 6.979728444096421e-06,
    "ok": true
   },
   {
    "name": "layers.16.post_norm",
-   "plumb_err": 1.0280010368423098e-06,
+   "plumb_err": 8.569334263801901e-07,
    "torch_err": 1.5918932534397845e-06,
    "ok": true
   },
   {
    "name": "layers.16.mlp",
-   "plumb_err": 3.374434726002215e-06,
+   "plumb_err": 3.164097110885318e-06,
    "torch_err": 3.3106287434318143e-06,
    "ok": true
   },
@@ -2262,49 +2262,49 @@
   },
   {
    "name": "layers.17.input_norm",
-   "plumb_err": 1.112420107873381e-06,
+   "plumb_err": 9.488399239369139e-07,
    "torch_err": 1.909239177638508e-06,
    "ok": true
   },
   {
    "name": "layers.17.q_proj",
-   "plumb_err": 8.597978900583985e-07,
+   "plumb_err": 9.255854245326965e-07,
    "torch_err": 2.3321058320687012e-06,
    "ok": true
   },
   {
    "name": "layers.17.k_proj",
-   "plumb_err": 1.1285416885217997e-06,
+   "plumb_err": 1.0501363662677805e-06,
    "torch_err": 3.008802602198036e-06,
    "ok": true
   },
   {
    "name": "layers.17.v_proj",
-   "plumb_err": 1.9288476190975974e-06,
+   "plumb_err": 2.3050489414578657e-06,
    "torch_err": 5.160382959485699e-06,
    "ok": true
   },
   {
    "name": "layers.17.attn_context",
-   "plumb_err": 2.4026241086025207e-06,
+   "plumb_err": 1.7221239113723517e-06,
    "torch_err": 4.0312308864348295e-06,
    "ok": true
   },
   {
    "name": "layers.17.attn",
-   "plumb_err": 2.6567947266264396e-06,
+   "plumb_err": 1.8904911302568383e-06,
    "torch_err": 3.1601438099833595e-06,
    "ok": true
   },
   {
    "name": "layers.17.post_norm",
-   "plumb_err": 7.630435182056091e-07,
+   "plumb_err": 6.282417273129348e-07,
    "torch_err": 1.8161842265124291e-06,
    "ok": true
   },
   {
    "name": "layers.17.mlp",
-   "plumb_err": 2.6419877352649463e-06,
+   "plumb_err": 2.713470630184889e-06,
    "torch_err": 3.3834543301994356e-06,
    "ok": true
   },
@@ -2316,49 +2316,49 @@
   },
   {
    "name": "layers.18.input_norm",
-   "plumb_err": 1.079620198739627e-06,
+   "plumb_err": 1.0511765629477808e-06,
    "torch_err": 1.8416148852585972e-06,
    "ok": true
   },
   {
    "name": "layers.18.q_proj",
-   "plumb_err": 8.035800478699709e-07,
+   "plumb_err": 8.653386350366333e-07,
    "torch_err": 1.614011845106876e-06,
    "ok": true
   },
   {
    "name": "layers.18.k_proj",
-   "plumb_err": 1.3335276805275872e-06,
+   "plumb_err": 1.1444997883675281e-06,
    "torch_err": 1.8419092660162205e-06,
    "ok": true
   },
   {
    "name": "layers.18.v_proj",
-   "plumb_err": 2.7969961005067064e-06,
+   "plumb_err": 2.1992857200726485e-06,
    "torch_err": 3.6143372870762996e-06,
    "ok": true
   },
   {
    "name": "layers.18.attn_context",
-   "plumb_err": 4.790434278895981e-06,
+   "plumb_err": 4.353529003894032e-06,
    "torch_err": 4.988371161839738e-06,
    "ok": true
   },
   {
    "name": "layers.18.attn",
-   "plumb_err": 3.583900804193618e-06,
+   "plumb_err": 3.573351127289909e-06,
    "torch_err": 4.5905160606776e-06,
    "ok": true
   },
   {
    "name": "layers.18.post_norm",
-   "plumb_err": 6.770596944181192e-07,
+   "plumb_err": 6.337204486488998e-07,
    "torch_err": 1.0085436114098914e-06,
    "ok": true
   },
   {
    "name": "layers.18.mlp",
-   "plumb_err": 2.698531165119489e-06,
+   "plumb_err": 2.812737840182901e-06,
    "torch_err": 2.3254100337320652e-06,
    "ok": true
   },
@@ -2370,49 +2370,49 @@
   },
   {
    "name": "layers.19.input_norm",
-   "plumb_err": 1.2961389312508283e-06,
+   "plumb_err": 1.112242169692577e-06,
    "torch_err": 2.6488614814426574e-06,
    "ok": true
   },
   {
    "name": "layers.19.q_proj",
-   "plumb_err": 8.239046446432182e-07,
+   "plumb_err": 7.764399971735424e-07,
    "torch_err": 2.3188022663417724e-06,
    "ok": true
   },
   {
    "name": "layers.19.k_proj",
-   "plumb_err": 1.1342644006072599e-06,
+   "plumb_err": 9.530080507467547e-07,
    "torch_err": 2.282408495521046e-06,
    "ok": true
   },
   {
    "name": "layers.19.v_proj",
-   "plumb_err": 4.940406249594357e-06,
+   "plumb_err": 3.5048331957608987e-06,
    "torch_err": 6.189604195938286e-06,
    "ok": true
   },
   {
    "name": "layers.19.attn_context",
-   "plumb_err": 5.0644129896307335e-06,
+   "plumb_err": 3.4728773983512216e-06,
    "torch_err": 7.288168179687339e-06,
    "ok": true
   },
   {
    "name": "layers.19.attn",
-   "plumb_err": 3.369723563778304e-06,
+   "plumb_err": 3.294147798766642e-06,
    "torch_err": 8.347418868926811e-06,
    "ok": true
   },
   {
    "name": "layers.19.post_norm",
-   "plumb_err": 6.720784807707662e-07,
+   "plumb_err": 5.567048088096643e-07,
    "torch_err": 7.950653466784708e-07,
    "ok": true
   },
   {
    "name": "layers.19.mlp",
-   "plumb_err": 3.112327765608439e-06,
+   "plumb_err": 2.5658803212897737e-06,
    "torch_err": 3.2536968309866253e-06,
    "ok": true
   },
@@ -2424,49 +2424,49 @@
   },
   {
    "name": "layers.20.input_norm",
-   "plumb_err": 1.264308015986211e-06,
+   "plumb_err": 1.2095921050047272e-06,
    "torch_err": 1.8952746127166973e-06,
    "ok": true
   },
   {
    "name": "layers.20.q_proj",
-   "plumb_err": 1.4984056801099586e-06,
+   "plumb_err": 1.2485673529014946e-06,
    "torch_err": 1.7281361286985201e-06,
    "ok": true
   },
   {
    "name": "layers.20.k_proj",
-   "plumb_err": 1.0827362417614302e-06,
+   "plumb_err": 1.0556480208054657e-06,
    "torch_err": 2.542009052385771e-06,
    "ok": true
   },
   {
    "name": "layers.20.v_proj",
-   "plumb_err": 2.169994568692299e-06,
+   "plumb_err": 1.9843084957062817e-06,
    "torch_err": 3.803131659901307e-06,
    "ok": true
   },
   {
    "name": "layers.20.attn_context",
-   "plumb_err": 2.9377508127958543e-06,
+   "plumb_err": 2.3230076287007078e-06,
    "torch_err": 2.1464687605705117e-06,
    "ok": true
   },
   {
    "name": "layers.20.attn",
-   "plumb_err": 1.4896097610623332e-06,
+   "plumb_err": 9.508628100789206e-07,
    "torch_err": 1.3276380903458473e-06,
    "ok": true
   },
   {
    "name": "layers.20.post_norm",
-   "plumb_err": 4.5436669816199584e-07,
+   "plumb_err": 4.0286644444466093e-07,
    "torch_err": 5.851278045710942e-07,
    "ok": true
   },
   {
    "name": "layers.20.mlp",
-   "plumb_err": 2.302936538326844e-06,
+   "plumb_err": 2.0904741051747252e-06,
    "torch_err": 2.2494491770141704e-06,
    "ok": true
   },
@@ -2478,43 +2478,43 @@
   },
   {
    "name": "layers.21.input_norm",
-   "plumb_err": 1.485729177303706e-06,
+   "plumb_err": 1.118100103279e-06,
    "torch_err": 2.5377979097087582e-06,
    "ok": true
   },
   {
    "name": "layers.21.q_proj",
-   "plumb_err": 1.3110612508849663e-06,
+   "plumb_err": 1.1448461417825107e-06,
    "torch_err": 2.1033496492397623e-06,
    "ok": true
   },
   {
    "name": "layers.21.k_proj",
-   "plumb_err": 1.781598374201536e-06,
+   "plumb_err": 1.1676507714529849e-06,
    "torch_err": 2.200602106121342e-06,
    "ok": true
   },
   {
    "name": "layers.21.v_proj",
-   "plumb_err": 3.1528686470234923e-06,
+   "plumb_err": 2.5921259581986174e-06,
    "torch_err": 4.267552609837175e-06,
    "ok": true
   },
   {
    "name": "layers.21.attn_context",
-   "plumb_err": 3.27020308941913e-06,
+   "plumb_err": 2.6303698547938494e-06,
    "torch_err": 4.543704912993762e-06,
    "ok": true
   },
   {
    "name": "layers.21.attn",
-   "plumb_err": 1.9676627195151055e-06,
+   "plumb_err": 1.6277451208845742e-06,
    "torch_err": 2.7114824633479686e-06,
    "ok": true
   },
   {
    "name": "layers.21.post_norm",
-   "plumb_err": 1.43240130732778e-07,
+   "plumb_err": 8.598328054325794e-08,
    "torch_err": 1.1598014943930167e-07,
    "ok": true
   },

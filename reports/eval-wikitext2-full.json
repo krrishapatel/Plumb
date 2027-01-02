@@ -1,0 +1,179 @@
+{
+ "text": "WikiText-2 raw test split, all of it, tokenized with Qwen2.5's tokenizer (298,938 tokens), windows of 512",
+ "command": "plumb eval --model <Qwen2.5-0.5B-Instruct> --tokens-file <ids> --device metal --weights W [--quantize-embedding]",
+ "runs": {
+  "bf16": {
+   "mean_kl": 0.0,
+   "mean_kl_95": [
+    0.0,
+    0.0
+   ],
+   "p99_kl": 0.0,
+   "perplexity": 18.534245228281904,
+   "perplexity_95": [
+    17.997853260653816,
+    19.086623343744908
+   ],
+   "perplexity_f32": 18.534245228281904,
+   "perplexity_ratio_95": [
+    1.0,
+    1.0
+   ],
+   "seconds": 921.926686958,
+   "tokens": 298354.0,
+   "top1_agreement": 1.0,
+   "top1_agreement_95": [
+    1.0,
+    1.0
+   ],
+   "weight_mb": 988.205056,
+   "weights": "Bf16",
+   "windows": 584
+  },
+  "int8": {
+   "mean_kl": 0.003498732155753137,
+   "mean_kl_95": [
+    0.0034536236798809873,
+    0.0035438406316252867
+   ],
+   "p99_kl": 0.018881155387176777,
+   "perplexity": 18.501375662356992,
+   "perplexity_95": [
+    17.96570982411251,
+    19.05301292021536
+   ],
+   "perplexity_f32": 18.534245228281904,
+   "perplexity_ratio_95": [
+    0.9978594104539561,
+    0.9985938236848209
+   ],
+   "seconds": 882.524718875,
+   "tokens": 298354.0,
+   "top1_agreement": 0.9712422156230518,
+   "top1_agreement_95": [
+    0.970565534511652,
+    0.9719188967344516
+   ],
+   "weight_mb": 631.595008,
+   "weights": "Q8",
+   "windows": 584
+  },
+  "int4": {
+   "mean_kl": 0.1652950566280985,
+   "mean_kl_95": [
+    0.16371257960737365,
+    0.16687753364882338
+   ],
+   "p99_kl": 1.074741697353141,
+   "perplexity": 21.585375137195257,
+   "perplexity_95": [
+    20.940856853489045,
+    22.249730422841644
+   ],
+   "perplexity_f32": 18.534245228281904,
+   "perplexity_ratio_95": [
+    1.1611308471313495,
+    1.1681220684814244
+   ],
+   "seconds": 825.207589417,
+   "tokens": 298354.0,
+   "top1_agreement": 0.7928769180235559,
+   "top1_agreement_95": [
+    0.7906555062980435,
+    0.7950983297490682
+   ],
+   "weight_mb": 496.193536,
+   "weights": "Q4",
+   "windows": 584
+  },
+  "int8, embedding quantized too": {
+   "mean_kl": 0.003918525981507074,
+   "mean_kl_95": [
+    0.0038730244614375094,
+    0.00396402750157664
+   ],
+   "p99_kl": 0.01989881677061683,
+   "perplexity": 18.51457777266462,
+   "perplexity_95": [
+    17.978478531755606,
+    19.06666292670836
+   ],
+   "perplexity_f32": 18.534245228281904,
+   "perplexity_ratio_95": [
+    0.9985513640231091,
+    0.9993265034725175
+   ],
+   "seconds": 1011.046164625,
+   "tokens": 298354.0,
+   "top1_agreement": 0.967246961662991,
+   "top1_agreement_95": [
+    0.9665449691968306,
+    0.9679489541291513
+   ],
+   "weight_mb": 496.068096,
+   "weights": "Q8",
+   "windows": 584
+  },
+  "int4, embedding quantized too": {
+   "mean_kl": 0.20771955739957645,
+   "mean_kl_95": [
+    0.20593196576446363,
+    0.20950714903468928
+   ],
+   "p99_kl": 1.1829380021977005,
+   "perplexity": 22.339387617097675,
+   "perplexity_95": [
+    21.666195636975495,
+    23.033496395429108
+   ],
+   "perplexity_f32": 18.534245228281904,
+   "perplexity_ratio_95": [
+    1.201379464817312,
+    1.2092400245175026
+   ],
+   "seconds": 983.841026291,
+   "tokens": 298354.0,
+   "top1_agreement": 0.7520328200727995,
+   "top1_agreement_95": [
+    0.7496571701292395,
+    0.7544084700163595
+   ],
+   "weight_mb": 309.008384,
+   "weights": "Q4",
+   "windows": 584
+  }
+ },
+ "mlx": [
+  {
+   "engine": "mlx bf16",
+   "perplexity": 18.550122004223013,
+   "tokens": 298354,
+   "seconds": 239.95724487304688
+  },
+  {
+   "engine": "mlx q8 g32 (bf16 embedding)",
+   "perplexity": 18.545901719750756,
+   "tokens": 298354,
+   "seconds": 243.01585006713867
+  },
+  {
+   "engine": "mlx q4 g32 (bf16 embedding)",
+   "perplexity": 21.008234607026395,
+   "tokens": 298354,
+   "seconds": 199.71495485305786
+  },
+  {
+   "engine": "mlx q4 g32",
+   "perplexity": 21.907639525961667,
+   "tokens": 298354,
+   "seconds": 220.3626160621643
+  },
+  {
+   "engine": "mlx q4 g64",
+   "perplexity": 22.682761916115194,
+   "tokens": 298354,
+   "seconds": 192.38851022720337
+  }
+ ],
+ "mlx_command": "harness/mlx_eval.py --tokens-file <ids> [--bits B] [--group G] [--keep-embedding]"
+}

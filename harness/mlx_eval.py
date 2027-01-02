@@ -4,7 +4,7 @@ MLX loads the same safetensors file. Quantization is done in memory with
 mlx.nn.quantize, which is affine: each group stores a scale and an offset
 (w = q * scale + bias), unlike plumb's scale-only int4.
 
-  .venv/bin/python harness/mlx_eval.py [--bits 4] [--group 32] [--speed]
+  .venv/bin/python harness/mlx_eval.py [--bits 4] [--group 32] [--speed] [--tokens-file ids.txt]
 """
 
 import argparse
@@ -32,6 +32,7 @@ ap.add_argument("--keep-embedding", action="store_true",
 ap.add_argument("--speed", action="store_true", help="measure generation speed instead of perplexity")
 ap.add_argument("--prompt-tokens", type=int, default=128)
 ap.add_argument("--gen-tokens", type=int, default=128)
+ap.add_argument("--tokens-file", default=str(ROOT / "data" / "wikitext2.txt"), help="whitespace-separated token ids")
 args = ap.parse_args()
 
 model_dir = snapshot_download("Qwen/Qwen2.5-0.5B-Instruct", local_files_only=True)
@@ -41,7 +42,7 @@ if args.bits:
     nn.quantize(model, group_size=args.group, bits=args.bits, class_predicate=pred)
 label = f"mlx {'bf16' if not args.bits else f'q{args.bits} g{args.group}'}" + (" (bf16 embedding)" if args.keep_embedding else "")
 
-ids = list(map(int, (ROOT / "data" / "wikitext2.txt").read_text().split()))
+ids = list(map(int, Path(args.tokens_file).read_text().split()))
 if args.speed:
     prompt = ids[: args.prompt_tokens]
     sampler = make_sampler(temp=0.0)

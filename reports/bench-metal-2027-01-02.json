@@ -1,0 +1,258 @@
+[
+ {
+  "engine": "plumb",
+  "device": "Metal",
+  "weights": "bf16",
+  "runs": [
+   {
+    "prefill_tok_per_s": 2046.7940944169804,
+    "decode_tok_per_s": 79.8783123977109,
+    "peak_rss_mb": 1770.176512
+   },
+   {
+    "prefill_tok_per_s": 2343.9288240009632,
+    "decode_tok_per_s": 81.4338165184043,
+    "peak_rss_mb": 2060.550144
+   },
+   {
+    "prefill_tok_per_s": 1877.0966083001686,
+    "decode_tok_per_s": 81.45498266244483,
+    "peak_rss_mb": 1985.216512
+   },
+   {
+    "prefill_tok_per_s": 2032.7994009689553,
+    "decode_tok_per_s": 77.10592524167818,
+    "peak_rss_mb": 1985.183744
+   },
+   {
+    "prefill_tok_per_s": 2046.9618464542575,
+    "decode_tok_per_s": 82.05984641527948,
+    "peak_rss_mb": 1985.216512
+   }
+  ]
+ },
+ {
+  "engine": "plumb",
+  "device": "Metal",
+  "weights": "int8",
+  "runs": [
+   {
+    "prefill_tok_per_s": 2478.7591881478825,
+    "decode_tok_per_s": 120.1486295310431,
+    "peak_rss_mb": 1649.70496
+   },
+   {
+    "prefill_tok_per_s": 2335.9977638661408,
+    "decode_tok_per_s": 115.53802608984726,
+    "peak_rss_mb": 1649.688576
+   },
+   {
+    "prefill_tok_per_s": 2400.3028469602955,
+    "decode_tok_per_s": 116.70115246982598,
+    "peak_rss_mb": 1649.672192
+   },
+   {
+    "prefill_tok_per_s": 1794.538751019185,
+    "decode_tok_per_s": 84.18601832495887,
+    "peak_rss_mb": 1059.405824
+   },
+   {
+    "prefill_tok_per_s": 2368.1981515797142,
+    "decode_tok_per_s": 119.5236934137343,
+    "peak_rss_mb": 1649.70496
+   }
+  ]
+ },
+ {
+  "engine": "plumb",
+  "device": "Metal",
+  "weights": "int4",
+  "runs": [
+   {
+    "prefill_tok_per_s": 2354.4663642912583,
+    "decode_tok_per_s": 140.12355795233088,
+    "peak_rss_mb": 1539.60448
+   },
+   {
+    "prefill_tok_per_s": 2372.2085574412117,
+    "decode_tok_per_s": 139.54560325591757,
+    "peak_rss_mb": 1539.52256
+   },
+   {
+    "prefill_tok_per_s": 2219.175758160918,
+    "decode_tok_per_s": 126.2717800376931,
+    "peak_rss_mb": 1189.4784
+   },
+   {
+    "prefill_tok_per_s": 2108.282466317748,
+    "decode_tok_per_s": 127.35033018827052,
+    "peak_rss_mb": 1053.130752
+   },
+   {
+    "prefill_tok_per_s": 2315.3329760846905,
+    "decode_tok_per_s": 134.28989910640215,
+    "peak_rss_mb": 1539.637248
+   }
+  ]
+ },
+ {
+  "engine": "plumb",
+  "device": "Metal",
+  "weights": "int4, embedding quantized too",
+  "runs": [
+   {
+    "prefill_tok_per_s": 2402.6020330180213,
+    "decode_tok_per_s": 184.79927724566136,
+    "peak_rss_mb": 1896.955904
+   },
+   {
+    "prefill_tok_per_s": 2412.145525851423,
+    "decode_tok_per_s": 192.98966295394774,
+    "peak_rss_mb": 1871.478784
+   },
+   {
+    "prefill_tok_per_s": 2240.801148032453,
+    "decode_tok_per_s": 170.94498372195235,
+    "peak_rss_mb": 1463.107584
+   },
+   {
+    "prefill_tok_per_s": 2234.5194402558477,
+    "decode_tok_per_s": 175.57747320336605,
+    "peak_rss_mb": 1318.387712
+   },
+   {
+    "prefill_tok_per_s": 2247.615615657168,
+    "decode_tok_per_s": 161.3442817311219,
+    "peak_rss_mb": 1080.803328
+   }
+  ]
+ },
+ {
+  "engine": "MLX",
+  "device": "Metal",
+  "weights": "bf16",
+  "runs": [
+   {
+    "prefill_tok_per_s": 3354.4258778110197,
+    "decode_tok_per_s": 92.13567429605706,
+    "peak_rss_mb": 1344.894964
+   },
+   {
+    "prefill_tok_per_s": 3407.123850562798,
+    "decode_tok_per_s": 91.49798460465217,
+    "peak_rss_mb": 1344.894964
+   },
+   {
+    "prefill_tok_per_s": 3500.3630701689303,
+    "decode_tok_per_s": 86.28876081465614,
+    "peak_rss_mb": 1344.583668
+   },
+   {
+    "prefill_tok_per_s": 3377.146265368546,
+    "decode_tok_per_s": 81.8553931681788,
+    "peak_rss_mb": 1344.583668
+   },
+   {
+    "prefill_tok_per_s": 3308.382250011336,
+    "decode_tok_per_s": 88.73910312455928,
+    "peak_rss_mb": 1344.894964
+   }
+  ]
+ },
+ {
+  "engine": "MLX",
+  "device": "Metal",
+  "weights": "int8 (bf16 embedding)",
+  "runs": [
+   {
+    "prefill_tok_per_s": 3295.4310502866924,
+    "decode_tok_per_s": 127.1945089775295,
+    "peak_rss_mb": 1216.1331559999999
+   },
+   {
+    "prefill_tok_per_s": 3164.1511576809507,
+    "decode_tok_per_s": 129.29545969797567,
+    "peak_rss_mb": 1413.4129
+   },
+   {
+    "prefill_tok_per_s": 3322.7945582170214,
+    "decode_tok_per_s": 118.2511076521653,
+    "peak_rss_mb": 1413.4129
+   },
+   {
+    "prefill_tok_per_s": 3317.2688940254975,
+    "decode_tok_per_s": 124.66591908361303,
+    "peak_rss_mb": 1192.261644
+   },
+   {
+    "prefill_tok_per_s": 3183.9484195501827,
+    "decode_tok_per_s": 127.27642829190675,
+    "peak_rss_mb": 1244.633088
+   }
+  ]
+ },
+ {
+  "engine": "MLX",
+  "device": "Metal",
+  "weights": "int4 (bf16 embedding)",
+  "runs": [
+   {
+    "prefill_tok_per_s": 3457.989439949733,
+    "decode_tok_per_s": 166.66690168689652,
+    "peak_rss_mb": 1272.846372
+   },
+   {
+    "prefill_tok_per_s": 3262.90697206508,
+    "decode_tok_per_s": 160.9508422721602,
+    "peak_rss_mb": 1350.891556
+   },
+   {
+    "prefill_tok_per_s": 2535.852873618613,
+    "decode_tok_per_s": 136.63750577198192,
+    "peak_rss_mb": 1357.752356
+   },
+   {
+    "prefill_tok_per_s": 3442.132511045427,
+    "decode_tok_per_s": 159.56518484831375,
+    "peak_rss_mb": 1357.752356
+   },
+   {
+    "prefill_tok_per_s": 3475.4030610631326,
+    "decode_tok_per_s": 163.96449926940176,
+    "peak_rss_mb": 1357.752356
+   }
+  ]
+ },
+ {
+  "engine": "MLX",
+  "device": "Metal",
+  "weights": "int4 (MLX default, group 64)",
+  "runs": [
+   {
+    "prefill_tok_per_s": 3512.128526943906,
+    "decode_tok_per_s": 261.1463458259743,
+    "peak_rss_mb": 1064.921068
+   },
+   {
+    "prefill_tok_per_s": 3557.265237041961,
+    "decode_tok_per_s": 252.7860778184664,
+    "peak_rss_mb": 1373.9827
+   },
+   {
+    "prefill_tok_per_s": 3385.8449683498516,
+    "decode_tok_per_s": 223.50109667586108,
+    "peak_rss_mb": 1373.9827
+   },
+   {
+    "prefill_tok_per_s": 3471.2080247002555,
+    "decode_tok_per_s": 257.79150035041147,
+    "peak_rss_mb": 1373.9827
+   },
+   {
+    "prefill_tok_per_s": 3409.1448364129924,
+    "decode_tok_per_s": 256.05200011576085,
+    "peak_rss_mb": 1373.9827
+   }
+  ]
+ }
+]

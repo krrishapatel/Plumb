@@ -76,7 +76,10 @@ def main():
             b[k] / a[k] for a, b in zip(runs[f"new {w}"], runs[f"new {w} quantized embedding"]))
         print(f"{w:<6} prefill {ratio('prefill_tok_per_s'):.2f}x   decode {ratio('decode_tok_per_s'):.2f}x")
     if args.out:
-        Path(args.out).write_text(json.dumps(runs, indent=1) + "\n")
+        # One run per line; generated_ids are kept to show old and new agree.
+        lines = [f"  {json.dumps(name)}: [\n" + ",\n".join(f"    {json.dumps(r)}" for r in rs) + "\n  ]"
+                 for name, rs in runs.items()]
+        Path(args.out).write_text("{\n" + ",\n".join(lines) + "\n}\n")
 
 
 if __name__ == "__main__":

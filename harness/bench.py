@@ -66,11 +66,11 @@ def run_json(cmd):
     return json.loads([l for l in out.splitlines() if l.startswith("{")][-1])
 
 
-def plumb(device, weights):
+def plumb(device, weights, *extra):
     return run_json([str(ROOT / "target" / "release" / "plumb"), "generate", "--model", model_dir(), "--device", device,
                      "--weights", weights, "--tokens-file", str(ROOT / "data" / "wikitext2.txt"),
                      "--prompt-tokens", str(PROMPT), "--max-tokens", str(GEN), "--temperature", "0",
-                     "--repetition-penalty", "1", "--json"])
+                     "--repetition-penalty", "1", "--json", *extra])
 
 
 def mlx(bits, keep_embedding):
@@ -117,6 +117,7 @@ def main():
         ("plumb", "Metal", "bf16", lambda: plumb("metal", "bf16")),
         ("plumb", "Metal", "int8", lambda: plumb("metal", "q8")),
         ("plumb", "Metal", "int4", lambda: plumb("metal", "q4")),
+        ("plumb", "Metal", "int4, embedding quantized too", lambda: plumb("metal", "q4", "--quantize-embedding")),
         ("MLX", "Metal", "bf16", lambda: mlx(0, True)),
         ("MLX", "Metal", "int8 (bf16 embedding)", lambda: mlx(8, True)),
         ("MLX", "Metal", "int4 (bf16 embedding)", lambda: mlx(4, True)),
@@ -151,8 +152,9 @@ def main():
         Path(args.report).write_text("\n".join(lines) + "\n")
     if args.out:
         Path(args.out).write_text(json.dumps(
-            [{"engine": e, "device": d, "weights": w, "runs": rs} for (e, d, w, _), rs in zip(configs, runs)],
-            indent=1) + "\n")
+            [{"engine": e, "device": d, "weights": w,
+              "runs": [{k: r[k] for k in ("prefill_tok_per_s", "decode_tok_per_s", "peak_rss_mb")} for r in rs]}
+             for (e, d, w, _), rs in zip(configs, runs)], indent=1) + "\n")
 
 
 if __name__ == "__main__":
