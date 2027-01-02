@@ -19,8 +19,8 @@ use std::ffi::c_void;
 
 use metal::objc::{msg_send, sel, sel_impl};
 use metal::{
-    Buffer, CommandBufferRef, CommandQueue, CompileOptions, ComputeCommandEncoderRef, ComputePipelineState, Device,
-    MTLResourceOptions, MTLSize,
+    Buffer, CommandBuffer, CommandBufferRef, CommandQueue, CompileOptions, ComputeCommandEncoderRef,
+    ComputePipelineState, Device, MTLResourceOptions, MTLSize,
 };
 
 use crate::Result;
@@ -531,11 +531,29 @@ impl BatchEngine for MetalEngine {
 
 /// Records kernel launches into a command buffer. `sync` submits what is
 /// recorded, waits for the GPU, and starts a new buffer.
+///
+/// With PLUMB_GPU_PROFILE set, every launch gets its own command buffer, so
+/// the GPU's start and end time for each one can be read afterwards. The
+/// buffers are still submitted back to back without waiting, and the totals
+/// per kernel and shape are printed to stderr when the pass finishes.
 struct Recorder<'a> {
     queue: &'a CommandQueue,
     pipelines: &'a HashMap<&'static str, ComputePipelineState>,
     cb: &'a CommandBufferRef,
     enc: &'a ComputeCommandEncoderRef,
+    started: std::time::Instant,
+    profile: Option<Profile>,
+}
+
+#[derive(Default)]
+struct Profile {
+    label: String,
+    done: Vec<(String, CommandBuffer)>,
+}
+
+/// GPU-side start and end of a finished command buffer, in seconds.
+fn gpu_span(cb: &CommandBufferRef) -> (f64, f64) {
+    unsafe { (msg_send![cb, GPUStartTime], msg_send![cb, GPUEndTime]) }
 }
 
 impl<'a> Recorder<'a> {
@@ -547,7 +565,22 @@ impl<'a> Recorder<'a> {
             pipelines,
             cb,
             enc,
+            started: std::time::Instant::now(),
+            profile: std::env::var_os("PLUMB_GPU_PROFILE").map(|_| Profile::default()),
         }
+    }
+
+    /// Start a launch called `label`. Only does anything when profiling:
+    /// then the previous launch's command buffer is submitted (not waited
+    /// for) and a new one is started.
+    fn op(&mut self, label: impl FnOnce() -> String) {
+        let Some(p) = &mut self.profile else { return };
+        self.enc.end_encoding();
+        self.cb.commit();
+        p.done.push((std::mem::take(&mut p.label), self.cb.to_owned()));
+        self.cb = self.queue.new_command_buffer();
+        self.enc = self.cb.new_compute_command_encoder();
+        p.label = label();
     }
 
     fn sync(&mut self) {
@@ -559,15 +592,23 @@ impl<'a> Recorder<'a> {
     }
 
     /// Submit the last batch and wait. The recorder is used up.
-    fn finish(self) {
+    fn finish(mut self) {
         self.enc.end_encoding();
+        let encoded = self.started.elapsed();
         self.cb.commit();
         self.cb.wait_until_completed();
-        if std::env::var_os("PLUMB_GPU_TIME").is_some() {
-            // GPU-side start and end of this command buffer, in seconds.
-            let (start, end): (f64, f64) =
-                unsafe { (msg_send![self.cb, GPUStartTime], msg_send![self.cb, GPUEndTime]) };
-            eprintln!("gpu time {:.3} ms", (end - start) * 1e3);
+        let wall = self.started.elapsed();
+        if let Some(mut p) = self.profile.take() {
+            p.done.push((std::mem::take(&mut p.label), self.cb.to_owned()));
+            print_profile(&p.done, wall);
+        } else if std::env::var_os("PLUMB_GPU_TIME").is_some() {
+            let (start, end) = gpu_span(self.cb);
+            eprintln!(
+                "gpu time {:.3} ms, cpu encode {:.3} ms, wall {:.3} ms",
+                (end - start) * 1e3,
+                encoded.as_secs_f64() * 1e3,
+                wall.as_secs_f64() * 1e3
+            );
         }
     }
 
@@ -583,11 +624,11 @@ impl<'a> Recorder<'a> {
         );
     }
 
-    fn matmul(&self, w: &GpuWeight, x: &Buffer, y: &Buffer, bias: Option<&Buffer>, n: usize) {
+    fn matmul(&mut self, w: &GpuWeight, x: &Buffer, y: &Buffer, bias: Option<&Buffer>, n: usize) {
         self.matmul_at(w, x, 0, y, bias, n)
     }
 
-    fn matmul_at(&self, w: &GpuWeight, x: &Buffer, x_offset: u64, y: &Buffer, bias: Option<&Buffer>, n: usize) {
+    fn matmul_at(&mut self, w: &GpuWeight, x: &Buffer, x_offset: u64, y: &Buffer, bias: Option<&Buffer>, n: usize) {
         let tiled = n >= TILED_MIN_TOKENS;
         // 5..=8 tokens (longer speculative checks): matrix-vector kernels that read
         // each weight once for all tokens. For 2..=4 tokens the small-batch
@@ -612,6 +653,7 @@ impl<'a> Recorder<'a> {
             Format::Q8 => "q8",
             Format::Q4 => "q4",
         };
+        self.op(|| format!("{kind}{fmt} {}x{}", w.rows, w.cols));
         self.enc
             .set_compute_pipeline_state(&self.pipelines[format!("{kind}{fmt}").as_str()]);
         self.enc.set_buffer(0, Some(&w.data), 0);
@@ -648,7 +690,8 @@ impl<'a> Recorder<'a> {
         }
     }
 
-    fn embed(&self, table: &GpuWeight, tokens: &Buffer, x: &Buffer, n: usize, dim: usize) {
+    fn embed(&mut self, table: &GpuWeight, tokens: &Buffer, x: &Buffer, n: usize, dim: usize) {
+        self.op(|| "embed".into());
         self.pipe(if table.format == Format::F32 {
             "embed_f32"
         } else {
@@ -662,7 +705,8 @@ impl<'a> Recorder<'a> {
             .dispatch_threads(MTLSize::new(dim as u64, n as u64, 1), MTLSize::new(256, 1, 1));
     }
 
-    fn rms_norm(&self, x: &Buffer, w: &Buffer, out: &Buffer, n: usize, dim: usize, eps: f32) {
+    fn rms_norm(&mut self, x: &Buffer, w: &Buffer, out: &Buffer, n: usize, dim: usize, eps: f32) {
+        self.op(|| "rms_norm".into());
         self.pipe("rms_norm");
         self.enc.set_buffer(0, Some(x), 0);
         self.enc.set_buffer(1, Some(w), 0);
@@ -674,7 +718,7 @@ impl<'a> Recorder<'a> {
 
     #[allow(clippy::too_many_arguments)]
     fn rope(
-        &self,
+        &mut self,
         x: &Buffer,
         inv: &Buffer,
         dst: &Buffer,
@@ -684,6 +728,7 @@ impl<'a> Recorder<'a> {
         d: usize,
         to_cache: bool,
     ) {
+        self.op(|| format!("rope {heads} heads"));
         self.pipe("rope");
         self.enc.set_buffer(0, Some(x), 0);
         self.enc.set_buffer(1, Some(inv), 0);
@@ -704,7 +749,8 @@ impl<'a> Recorder<'a> {
         );
     }
 
-    fn copy_rows(&self, src: &Buffer, dst: &Buffer, rows: &Buffer, n: usize, width: usize) {
+    fn copy_rows(&mut self, src: &Buffer, dst: &Buffer, rows: &Buffer, n: usize, width: usize) {
+        self.op(|| "copy_rows".into());
         self.pipe("copy_rows");
         self.enc.set_buffer(0, Some(src), 0);
         self.enc.set_buffer(1, Some(dst), 0);
@@ -718,7 +764,7 @@ impl<'a> Recorder<'a> {
 
     #[allow(clippy::too_many_arguments)]
     fn attention(
-        &self,
+        &mut self,
         q: &Buffer,
         kc: &Buffer,
         vc: &Buffer,
@@ -729,6 +775,7 @@ impl<'a> Recorder<'a> {
         kvh: usize,
         d: usize,
     ) {
+        self.op(|| "attention".into());
         // Up to MVN_TOKENS new tokens (decoding and speculative checks): split each
         // head's keys across ATTN_SPLITS simdgroups (see kernels.metal).
         let split = n <= MVN_TOKENS;
@@ -758,7 +805,8 @@ impl<'a> Recorder<'a> {
         }
     }
 
-    fn silu_mul(&self, gate: &Buffer, up: &Buffer, out: &Buffer, len: usize) {
+    fn silu_mul(&mut self, gate: &Buffer, up: &Buffer, out: &Buffer, len: usize) {
+        self.op(|| "silu_mul".into());
         self.pipe("silu_mul");
         self.enc.set_buffer(0, Some(gate), 0);
         self.enc.set_buffer(1, Some(up), 0);
@@ -767,11 +815,46 @@ impl<'a> Recorder<'a> {
             .dispatch_threads(MTLSize::new(len as u64, 1, 1), MTLSize::new(256, 1, 1));
     }
 
-    fn add(&self, x: &Buffer, y: &Buffer, len: usize) {
+    fn add(&mut self, x: &Buffer, y: &Buffer, len: usize) {
+        self.op(|| "add".into());
         self.pipe("add_in_place");
         self.enc.set_buffer(0, Some(x), 0);
         self.enc.set_buffer(1, Some(y), 0);
         self.enc
             .dispatch_threads(MTLSize::new(len as u64, 1, 1), MTLSize::new(256, 1, 1));
     }
+}
+
+/// Sum the GPU time of each profiled launch by label and print a table.
+fn print_profile(done: &[(String, CommandBuffer)], wall: std::time::Duration) {
+    let mut by: Vec<(String, usize, f64)> = Vec::new();
+    let (mut first, mut last, mut total) = (f64::MAX, 0.0f64, 0.0);
+    for (label, cb) in done {
+        if label.is_empty() {
+            continue;
+        }
+        cb.wait_until_completed();
+        let (start, end) = gpu_span(cb);
+        let ms = (end - start) * 1e3;
+        first = first.min(start);
+        last = last.max(end);
+        total += ms;
+        match by.iter_mut().find(|e| e.0 == *label) {
+            Some(e) => {
+                e.1 += 1;
+                e.2 += ms
+            }
+            None => by.push((label.clone(), 1, ms)),
+        }
+    }
+    by.sort_by(|a, b| b.2.total_cmp(&a.2));
+    eprintln!("{:<32} {:>6} {:>10} {:>6}", "launch", "calls", "gpu ms", "share");
+    for (label, calls, ms) in &by {
+        eprintln!("{label:<32} {calls:>6} {ms:>10.3} {:>5.1}%", 100.0 * ms / total);
+    }
+    eprintln!(
+        "sum of launches {total:.3} ms, first start to last end {:.3} ms, wall {:.3} ms",
+        (last - first) * 1e3,
+        wall.as_secs_f64() * 1e3
+    );
 }
