@@ -135,9 +135,32 @@ fn gpu_multi_token_pass_matches_single_steps() {
     }
 }
 
+/// A prompt read in two passes (as `plumb serve` does, 128 tokens at a time)
+/// must give the same logits as one pass. The second pass starts partway
+/// into the cache and ends partway through a block of queries, so the
+/// prompt attention kernel has to mask by each token's real position.
+#[test]
+fn gpu_prompt_in_two_passes_matches_one() {
+    if !have_metal() {
+        return;
+    }
+    for dir in common::models() {
+        let tokens: Vec<u32> = common::sentence(&dir).iter().cycle().take(100).copied().collect();
+        let model = Model::load(&dir, Format::Bf16).unwrap();
+        let mut gpu = MetalEngine::new(&model, 128).unwrap();
+        let whole = gpu.forward_all(&tokens).unwrap();
+        let vocab = model.cfg.vocab_size;
+        gpu.reset();
+        gpu.step(&tokens[..37], false, &mut |_, _, _| {}, None).unwrap();
+        let rest = gpu.step(&tokens[37..], true, &mut |_, _, _| {}, None).unwrap();
+        let d = max_rel_diff(&whole[37 * vocab..], &rest);
+        assert!(d < 1e-4, "second pass differs from one pass by {d}");
+    }
+}
+
 /// The attention kernels are built for head sizes 32, 64, 96 and 128. The real
 /// models only have 64, so check each size on a small random model: the GPU
-/// must match the CPU for a whole prompt at once (`attention`) and when
+/// must match the CPU for a whole prompt at once (`attention_prefill`) and when
 /// decoding one token at a time from the cache (`attention_decode`).
 #[test]
 fn gpu_matches_cpu_for_every_head_size() {

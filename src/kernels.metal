@@ -814,3 +814,185 @@ kernel void matvecn_q4(device const uchar* W [[buffer(0)]], device const float* 
     }
     MATVECN_STORE(1.0f)
 }
+
+// ---------------------------------------------------------------------------
+// Attention for long prompts, on the matrix units (FlashAttention-2 style).
+//
+// The `attention` kernel gives every (head, token) pair its own simdgroup,
+// and each one reads all earlier keys and values from memory, one dot
+// product at a time. This one gives a threadgroup one head and a block of
+// 32 query tokens (4 simdgroups of 8 tokens), and walks the keys in blocks
+// of 32:
+//
+//   1. The threadgroup copies the block's keys into threadgroup memory, so
+//      they are read from memory once for 32 tokens instead of once each.
+//   2. Each simdgroup scores its 8 tokens against the 32 keys as 8x8 matrix
+//      multiplies (Q times K transposed), and stores the 8x32 scores.
+//   3. Four threads per token update that token's running max m and sum l
+//      (the same online softmax as above, masked so no token sees a later
+//      one) and turn the scores into weights p.
+//   4. The block's values replace the keys in threadgroup memory, and each
+//      simdgroup adds p times V to its running output, after scaling the
+//      output by exp(old m - new m). That scaling is a multiply by a diagonal
+//      8x8 matrix, so no thread needs to know which output values it holds.
+//
+// Every value stays float32. Only the order of the additions changes.
+//
+// The block sizes and the split of work (32 queries per threadgroup, 8 per
+// simdgroup, keys in blocks, scores and weights staged in threadgroup
+// memory) follow MLX's steel attention kernel (mlx/backend/metal/kernels/
+// steel/attn, MIT license, Copyright 2024 Apple Inc.), which implements
+// FlashAttention-2 (Dao, 2023).
+//
+// All rows of a pass must be one slot's consecutive positions; the host
+// uses `attention` otherwise. Each thread owns no fixed dimensions here, so
+// the kernel is a template on the head size D itself.
+// ---------------------------------------------------------------------------
+
+constant constexpr uint FA_Q = 32;        // query tokens per threadgroup
+constant constexpr uint FA_K = 32;        // keys per block
+constant constexpr uint FA_SLD = FA_K + 4;  // padded row of scores
+
+#define ATTN_PREFILL_SIGNATURE                                                                  \
+    (device const float* q [[buffer(0)]], device const float* kc [[buffer(1)]],                 \
+     device const float* vc [[buffer(2)]], device float* out [[buffer(3)]],                     \
+     constant AttnDims& d [[buffer(4)]], device const RowPos* rows [[buffer(5)]],               \
+     constant uint& n [[buffer(6)]], uint2 tg [[threadgroup_position_in_grid]],                 \
+     uint tid [[thread_index_in_threadgroup]], uint sg [[simdgroup_index_in_threadgroup]],      \
+     uint lane [[thread_index_in_simdgroup]])
+
+template <uint D>
+kernel void attention_prefill ATTN_PREFILL_SIGNATURE {
+    constexpr uint LD = D + 4;  // padded row of keys or values
+    constexpr uint DF = D / 8;  // 8x8 blocks across a head
+    threadgroup float kv[FA_K * LD];
+    threadgroup float scores[4 * 8 * FA_SLD];
+    threadgroup float diag[4 * 64];
+
+    uint h = tg.x, t0 = tg.y * FA_Q;
+    uint kvh = h / (d.q_heads / d.kv_heads);
+    uint last = min(t0 + FA_Q, n) - 1;  // last real token of this block
+    uint kmax = rows[last].pos;          // no token here sees past this key
+    kc += rows[0].base * d.kv_stride + kvh * D;
+    vc += rows[0].base * d.kv_stride + kvh * D;
+
+    // This simdgroup's 8 tokens. One whose first token is past the end
+    // computes on the block's first token instead and stores nothing. (The
+    // q buffer has room for n rounded up to 8 rows.)
+    uint s0 = t0 + sg * 8;
+    bool active = s0 < n;
+    simdgroup_float8x8 qf[DF];
+    device const float* qrow = q + ((active ? s0 : t0) * d.q_heads + h) * D;
+    for (uint i = 0; i < DF; i++) simdgroup_load(qf[i], qrow + i * 8, d.q_heads * D);
+
+    // The token and key column this thread handles in the softmax step.
+    uint row = lane / 4, col0 = (lane % 4) * 8;
+    uint qpos = rows[min(s0 + row, last)].pos;
+    float m = -INFINITY, l = 0;
+
+    threadgroup float* sc = scores + sg * 8 * FA_SLD;
+    threadgroup float* dg = diag + sg * 64;
+    for (uint i = lane; i < 64; i += 32) dg[i] = 0;
+
+    simdgroup_float8x8 o[DF];
+    for (uint i = 0; i < DF; i++) o[i] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+
+    for (uint c0 = 0; c0 <= kmax; c0 += FA_K) {
+        // 1. Keys c0..c0+32 into threadgroup memory (zeros past kmax).
+        for (uint i = tid; i < FA_K * D / 4; i += 128) {
+            uint key = i / (D / 4), e = (i % (D / 4)) * 4;
+            float4 v = 0;
+            if (c0 + key <= kmax) v = *(device const float4*)(kc + (c0 + key) * d.kv_stride + e);
+            *(threadgroup float4*)(kv + key * LD + e) = v;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+        // 2. Scores: 8 tokens x 32 keys, as four 8x8 blocks.
+        for (uint j = 0; j < FA_K / 8; j++) {
+            simdgroup_float8x8 s = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+            for (uint i = 0; i < DF; i++) {
+                simdgroup_float8x8 kt;
+                simdgroup_load(kt, kv + j * 8 * LD + i * 8, LD, ulong2(0, 0), true);
+                simdgroup_multiply_accumulate(s, qf[i], kt, s);
+            }
+            simdgroup_store(s, sc + j * 8, FA_SLD);
+        }
+        simdgroup_barrier(mem_flags::mem_threadgroup);
+
+        // 3. Online softmax. Four neighboring threads share a token and
+        // take 8 keys each, so the row max and sum need two shuffles.
+        float sv[8];
+        float bmax = -INFINITY;
+        for (uint e = 0; e < 8; e++) {
+            uint key = c0 + col0 + e;
+            sv[e] = key <= qpos ? sc[row * FA_SLD + col0 + e] * d.scale : -INFINITY;
+            bmax = max(bmax, sv[e]);
+        }
+        bmax = max(bmax, simd_shuffle_xor(bmax, 1));
+        bmax = max(bmax, simd_shuffle_xor(bmax, 2));
+        float m_new = max(m, bmax);
+        float correction = exp(m - m_new);
+        float bsum = 0;
+        for (uint e = 0; e < 8; e++) {
+            float p = exp(sv[e] - m_new);  // exp(-inf) = 0 for masked keys
+            sc[row * FA_SLD + col0 + e] = p;
+            bsum += p;
+        }
+        bsum += simd_shuffle_xor(bsum, 1);
+        bsum += simd_shuffle_xor(bsum, 2);
+        l = l * correction + bsum;
+        m = m_new;
+        if (lane % 4 == 0) dg[row * 9] = correction;
+        threadgroup_barrier(mem_flags::mem_threadgroup);  // everyone is done with the keys
+
+        // 4. Values c0..c0+32 into the same memory, then o = diag(correction) o + p V.
+        for (uint i = tid; i < FA_K * D / 4; i += 128) {
+            uint key = i / (D / 4), e = (i % (D / 4)) * 4;
+            float4 v = 0;
+            if (c0 + key <= kmax) v = *(device const float4*)(vc + (c0 + key) * d.kv_stride + e);
+            *(threadgroup float4*)(kv + key * LD + e) = v;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        simdgroup_float8x8 cm;
+        simdgroup_load(cm, dg, 8);
+        for (uint i = 0; i < DF; i++) simdgroup_multiply(o[i], cm, o[i]);
+        for (uint j = 0; j < FA_K / 8; j++) {
+            simdgroup_float8x8 p;
+            simdgroup_load(p, sc + j * 8, FA_SLD);
+            for (uint i = 0; i < DF; i++) {
+                simdgroup_float8x8 v;
+                simdgroup_load(v, kv + j * 8 * LD + i * 8, LD);
+                simdgroup_multiply_accumulate(o[i], p, v, o[i]);
+            }
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+
+    // o / l, again as a diagonal multiply, then store the real tokens.
+    if (lane % 4 == 0) dg[row * 9] = 1.0f / l;
+    simdgroup_barrier(mem_flags::mem_threadgroup);
+    simdgroup_float8x8 inv;
+    simdgroup_load(inv, dg, 8);
+    if (!active) return;
+    device float* orow = out + (s0 * d.q_heads + h) * D;
+    if (s0 + 8 <= n) {
+        for (uint i = 0; i < DF; i++) {
+            simdgroup_multiply(o[i], inv, o[i]);
+            simdgroup_store(o[i], orow + i * 8, d.q_heads * D);
+        }
+        return;
+    }
+    for (uint i = 0; i < DF; i++) {
+        simdgroup_multiply(o[i], inv, o[i]);
+        simdgroup_store(o[i], sc, 8);
+        simdgroup_barrier(mem_flags::mem_threadgroup);
+        for (uint e = lane; e < 64; e += 32)
+            if (s0 + e / 8 < n) orow[(e / 8) * d.q_heads * D + i * 8 + e % 8] = sc[e];
+        simdgroup_barrier(mem_flags::mem_threadgroup);
+    }
+}
+
+template [[host_name("attention_prefill_32")]] kernel void attention_prefill<32> ATTN_PREFILL_SIGNATURE;
+template [[host_name("attention_prefill_64")]] kernel void attention_prefill<64> ATTN_PREFILL_SIGNATURE;
+template [[host_name("attention_prefill_96")]] kernel void attention_prefill<96> ATTN_PREFILL_SIGNATURE;
+template [[host_name("attention_prefill_128")]] kernel void attention_prefill<128> ATTN_PREFILL_SIGNATURE;

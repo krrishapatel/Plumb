@@ -44,6 +44,8 @@ const MVN_TOKENS: usize = 8;
 /// Fewest tokens that use the matvecn_ kernels (see matmul_at).
 const MVN_MIN_TOKENS: usize = 5;
 const ROWS_PER_GROUP: u64 = 4;
+/// Query tokens per threadgroup of the prompt attention kernel (FA_Q in kernels.metal).
+const FA_Q: u64 = 32;
 
 #[repr(C)]
 struct MatDims {
@@ -233,7 +235,7 @@ impl MetalEngine {
             pipelines.insert(name, device.new_compute_pipeline_state_with_function(&f)?);
         }
         // The attention kernels are built once per head size (see kernels.metal).
-        for name in ["attention", "attention_decode"] {
+        for name in ["attention", "attention_decode", "attention_prefill"] {
             let f = library.get_function(&format!("{name}_{head_dim}"), None)?;
             pipelines.insert(name, device.new_compute_pipeline_state_with_function(&f)?);
         }
@@ -413,6 +415,11 @@ impl MetalEngine {
             }
         }
 
+        // Is the pass one slot's consecutive positions (as when reading a
+        // prompt)? Then long passes can use the block attention kernel.
+        let one_run = rows
+            .windows(2)
+            .all(|w| w[1].slot == w[0].slot && w[1].pos == w[0].pos + 1);
         let mut rec = Recorder::new(&self.queue, &self.pipelines);
         // A checkpoint. In debug mode, wait for the GPU and hand the buffer
         // to the tap. Otherwise do nothing, so normal runs never stall.
@@ -445,7 +452,7 @@ impl MetalEngine {
             rec.rope(&s.q, &self.inv_freq, &s.q, &s.rows, n, qh, d, false);
             rec.rope(&s.k, &self.inv_freq, &l.k_cache, &s.rows, n, kvh, d, true);
             rec.copy_rows(&s.v, &l.v_cache, &s.rows, n, kv);
-            rec.attention(&s.q, &l.k_cache, &l.v_cache, &s.ctx, &s.rows, n, qh, kvh, d);
+            rec.attention(&s.q, &l.k_cache, &l.v_cache, &s.ctx, &s.rows, n, qh, kvh, d, one_run);
             check(&mut rec, &name("attn_context"), [n, h], &s.ctx);
 
             rec.matmul(&l.o_w, &s.ctx, &s.tmp, None, n);
@@ -774,12 +781,23 @@ impl<'a> Recorder<'a> {
         qh: usize,
         kvh: usize,
         d: usize,
+        one_run: bool,
     ) {
-        self.op(|| "attention".into());
         // Up to MVN_TOKENS new tokens (decoding and speculative checks): split each
-        // head's keys across ATTN_SPLITS simdgroups (see kernels.metal).
+        // head's keys across ATTN_SPLITS simdgroups (see kernels.metal). Longer
+        // runs of one slot's tokens: blocks of FA_Q queries on the matrix units.
+        // PLUMB_NO_FLASH_PREFILL turns that off (A/B runs).
         let split = n <= MVN_TOKENS;
-        self.pipe(if split { "attention_decode" } else { "attention" });
+        let block = !split && one_run && std::env::var_os("PLUMB_NO_FLASH_PREFILL").is_none();
+        let name = if split {
+            "attention_decode"
+        } else if block {
+            "attention_prefill"
+        } else {
+            "attention"
+        };
+        self.op(|| name.into());
+        self.pipe(name);
         self.enc.set_buffer(0, Some(q), 0);
         self.enc.set_buffer(1, Some(kc), 0);
         self.enc.set_buffer(2, Some(vc), 0);
@@ -798,6 +816,12 @@ impl<'a> Recorder<'a> {
             self.enc.dispatch_thread_groups(
                 MTLSize::new(qh as u64, n as u64, 1),
                 MTLSize::new(32 * ATTN_SPLITS, 1, 1),
+            );
+        } else if block {
+            self.bytes(6, &(n as u32));
+            self.enc.dispatch_thread_groups(
+                MTLSize::new(qh as u64, (n as u64).div_ceil(FA_Q), 1),
+                MTLSize::new(128, 1, 1),
             );
         } else {
             self.enc
