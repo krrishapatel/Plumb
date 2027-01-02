@@ -453,11 +453,11 @@ kernel void add_in_place(device float* x [[buffer(0)]], device const float* y [[
 // Each weight is read from memory once per 32 tokens instead of once per 8,
 // and every value brought on chip is reused 32 times.
 //
-// The wide copies and padded rows follow MLX's "steel" GEMM kernels
-// (mlx/backend/metal/kernels/steel/gemm, MIT license, Copyright 2023 Apple
-// Inc.). An earlier version copied one value per thread with an index
-// division for each, and took 1.8 to 2.8 times as long on Qwen2.5-0.5B's
-// shapes in a 512-token pass (README, "Faster prompt reading on Metal").
+// The wide copies and padded rows follow the approach of MLX's "steel" GEMM
+// kernels (mlx/backend/metal/kernels/steel/gemm, MIT license, Copyright 2023
+// Apple Inc.). No MLX code is copied. An earlier version copied one value
+// per thread with an index division for each, and took 1.6 to 2.6 times as
+// long per matrix shape of Qwen2.5-0.5B at 512 tokens.
 //
 // Bigger 64x64 tiles with 32x32 per simdgroup were slower here, probably
 // because float32 values and sums need more registers per thread than the
@@ -856,11 +856,13 @@ kernel void matvecn_q4(device const uchar* W [[buffer(0)]], device const float* 
 //
 // Every value stays float32. Only the order of the additions changes.
 //
-// The block sizes and the split of work (32 queries per threadgroup, 8 per
-// simdgroup, keys in blocks, scores and weights staged in threadgroup
-// memory) follow MLX's steel attention kernel (mlx/backend/metal/kernels/
-// steel/attn, MIT license, Copyright 2024 Apple Inc.), which implements
-// FlashAttention-2 (Dao, 2023).
+// The approach follows FlashAttention-2 (Dao, 2023) as MLX's steel
+// attention kernel (mlx/backend/metal/kernels/steel/attn, MIT license,
+// Copyright 2024-26 Apple Inc.) does it on Apple GPUs: a block of queries per
+// threadgroup, keys in blocks, an online softmax, and the matrix units for
+// both products. No MLX code is copied. It differs from MLX in that it
+// stages scores and weights in threadgroup memory, where MLX keeps them in
+// registers.
 //
 // All rows of a pass must be one slot's consecutive positions; the host
 // uses `attention` otherwise. Each thread owns no fixed dimensions here, so
