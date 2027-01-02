@@ -72,6 +72,7 @@ use plumb::tokenizer::{StreamDecoder, Tokenizer};
 use plumb::train::{self, Settings};
 use plumb::weights::Format;
 use plumb::{Result, npy};
+use rayon::prelude::*;
 
 fn usage() -> ! {
     eprintln!(
@@ -440,44 +441,75 @@ fn cmd_eval(flags: &HashMap<String, String>) -> Result<()> {
         other => return Err(format!("unknown device {other}").into()),
     };
 
-    let (mut nll_ref, mut nll, mut kl, mut agree, mut count) = (0.0f64, 0.0f64, 0.0f64, 0usize, 0usize);
+    // Per-window sums, so the spread between windows gives an error range.
+    // Tokens inside a window share context and are not independent; windows
+    // are treated as independent samples.
+    let mut windows: Vec<[f64; 5]> = Vec::new(); // nll_ref, nll, kl, agree, count
     let mut kl_values = Vec::new();
     let t0 = Instant::now();
     for chunk in ids.chunks(window).filter(|c| c.len() > 1) {
         let a = run_ref(chunk)?;
         let b = run(chunk)?;
-        for t in 0..chunk.len() - 1 {
-            let ra = &a[t * vocab..(t + 1) * vocab];
-            let rb = &b[t * vocab..(t + 1) * vocab];
-            let (la, lb) = (log_sum_exp(ra), log_sum_exp(rb));
-            let target = chunk[t + 1] as usize;
-            nll_ref += la - ra[target] as f64;
-            nll += lb - rb[target] as f64;
-            // KL(p || q) = sum p * (log p - log q)
-            let mut k = 0.0f64;
-            for (x, y) in ra.iter().zip(rb) {
-                let lp = *x as f64 - la;
-                k += lp.exp() * (lp - (*y as f64 - lb));
+        // One row per position: (nll_ref, nll, kl, agree). The rows are
+        // independent, so the cores share them.
+        let rows: Vec<[f64; 4]> = (0..chunk.len() - 1)
+            .into_par_iter()
+            .map(|t| {
+                let ra = &a[t * vocab..(t + 1) * vocab];
+                let rb = &b[t * vocab..(t + 1) * vocab];
+                let (la, lb) = (log_sum_exp(ra), log_sum_exp(rb));
+                let target = chunk[t + 1] as usize;
+                // KL(p || q) = sum p * (log p - log q)
+                let mut k = 0.0f64;
+                for (x, y) in ra.iter().zip(rb) {
+                    let lp = *x as f64 - la;
+                    k += lp.exp() * (lp - (*y as f64 - lb));
+                }
+                let same = plumb::sampler::argmax(ra) == plumb::sampler::argmax(rb);
+                [la - ra[target] as f64, lb - rb[target] as f64, k, same as u8 as f64]
+            })
+            .collect();
+        let mut w = [0.0; 5];
+        for r in &rows {
+            for i in 0..4 {
+                w[i] += r[i];
             }
-            kl += k;
-            kl_values.push(k);
-            agree += (plumb::sampler::argmax(ra) == plumb::sampler::argmax(rb)) as usize;
-            count += 1;
+            kl_values.push(r[2]);
         }
+        w[4] = rows.len() as f64;
+        windows.push(w);
     }
     kl_values.sort_by(f64::total_cmp);
-    let n = count as f64;
+    let total = |f: &dyn Fn(&[f64; 5]) -> f64| windows.iter().map(f).sum::<f64>();
+    let n = total(&|w| w[4]);
+    // Mean per token of f(window sums), and its standard error across windows.
+    let mean_se = |f: &dyn Fn(&[f64; 5]) -> f64| {
+        let mean = total(f) / n;
+        let k = windows.len() as f64;
+        let ss: f64 = windows.iter().map(|w| (f(w) - mean * w[4]).powi(2)).sum();
+        (mean, (ss * k / (k - 1.0).max(1.0)).sqrt() / n)
+    };
+    let range = |(m, se): (f64, f64), g: &dyn Fn(f64) -> f64| [g(m - 1.96 * se), g(m + 1.96 * se)];
+    let (nll_ref, nll) = (mean_se(&|w| w[0]), mean_se(&|w| w[1]));
+    let diff = mean_se(&|w| w[1] - w[0]);
+    let (kl, agree) = (mean_se(&|w| w[2]), mean_se(&|w| w[3]));
     println!(
         "{}",
         serde_json::json!({
             "weights": format!("{format:?}"),
             "weight_mb": weight_mb,
-            "tokens": count,
-            "perplexity_f32": (nll_ref / n).exp(),
-            "perplexity": (nll / n).exp(),
-            "mean_kl": kl / n,
+            "tokens": n,
+            "windows": windows.len(),
+            "perplexity_f32": nll_ref.0.exp(),
+            "perplexity": nll.0.exp(),
+            "perplexity_95": range(nll, &f64::exp),
+            // perplexity / f32 perplexity; the range is paired by window.
+            "perplexity_ratio_95": range(diff, &f64::exp),
+            "mean_kl": kl.0,
+            "mean_kl_95": range(kl, &|x| x),
             "p99_kl": kl_values[(kl_values.len() * 99 / 100).min(kl_values.len() - 1)],
-            "top1_agreement": agree as f64 / n,
+            "top1_agreement": agree.0,
+            "top1_agreement_95": range(agree, &|x| x),
             "seconds": t0.elapsed().as_secs_f64(),
         })
     );
