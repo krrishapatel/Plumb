@@ -46,12 +46,16 @@ ids = list(map(int, Path(args.tokens_file).read_text().split()))
 if args.speed:
     prompt = ids[: args.prompt_tokens]
     sampler = make_sampler(temp=0.0)
-    for _ in range(2):  # first run warms up kernels
+    runs = []
+    for _ in range(2):  # the first run is cold: it also warms up kernels
         last = None
         for r in stream_generate(model, tok, prompt, max_tokens=args.gen_tokens, sampler=sampler):
             last = r
+        runs.append(last)
+    cold, last = runs
     print(json.dumps({"engine": label, "prefill_tok_per_s": last.prompt_tps, "decode_tok_per_s": last.generation_tps,
-                      "peak_memory_gb": last.peak_memory}))
+                      "peak_memory_gb": last.peak_memory, "cold_prefill_tok_per_s": cold.prompt_tps,
+                      "cold_decode_tok_per_s": cold.generation_tps, "mlx_version": mx.__version__}))
 else:
     nll, count, t0 = 0.0, 0, time.time()
     for i in range(0, len(ids), args.window):
