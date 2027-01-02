@@ -9,7 +9,7 @@ Decode = generating one token at a time with the KV cache.
 Each engine runs in its own process, one at a time, so they never compete
 for the CPU, GPU or memory bandwidth.
 
-  .venv/bin/python harness/bench.py [--quick] [--report reports/bench.md]
+  .venv/bin/python harness/bench.py [--quick] [--metal] [--report reports/bench.md]
 """
 
 import argparse
@@ -103,6 +103,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true", help="1 round instead of 5")
     ap.add_argument("--report")
+    ap.add_argument("--metal", action="store_true", help="only the Metal rows (plumb and MLX)")
+    ap.add_argument("--out", help="also write every run here, as JSON")
     args = ap.parse_args()
     repeats = 1 if args.quick else 5
 
@@ -120,6 +122,8 @@ def main():
         ("MLX", "Metal", "int4 (bf16 embedding)", lambda: mlx(4, True)),
         ("MLX", "Metal", "int4 (MLX default, group 64)", lambda: mlx(4, False)),
     ]
+    if args.metal:
+        configs = [c for c in configs if c[1] == "Metal"]
     runs = [[] for _ in configs]
     for _ in range(repeats):
         for i, (_, _, _, fn) in enumerate(configs):
@@ -145,6 +149,10 @@ def main():
     print("\n" + "\n".join(lines))
     if args.report:
         Path(args.report).write_text("\n".join(lines) + "\n")
+    if args.out:
+        Path(args.out).write_text(json.dumps(
+            [{"engine": e, "device": d, "weights": w, "runs": rs} for (e, d, w, _), rs in zip(configs, runs)],
+            indent=1) + "\n")
 
 
 if __name__ == "__main__":
